@@ -1,0 +1,8 @@
+# build artifacts
+sim/obj-orig/
+sim/obj-extr/
+sim/run-orig/
+sim/run-extr/
+sim/netlists/
+obj_dir/
+*.bin

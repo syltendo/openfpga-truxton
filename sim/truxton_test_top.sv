@@ -1,0 +1,150 @@
+`default_nettype none
+//============================================================================
+// truxton_test_top -- test top for the EXTRACTED core (Jalon 1 parity
+// bench, see SIM.md). Plays the role the MiSTer framework + emu's own
+// top-level plumbing played for the original: behavioral PLL lock,
+// the identical ioctl pump scenario, the SDRAM controller (GHDL
+// netlist, MiSTer geometry) between toaplan_v1 and the chip model,
+// and the core reset composition (identical to emu's: RESET |
+// status[0]=0 | (ioctl_download & !ioctl_index) | buttons[1]=0 |
+// key_reset=0).
+//============================================================================
+module truxton_test_top
+(
+    input  wire        CLK_50M,
+    input  wire        RESET,
+
+    output wire        SDRAM_CLK,
+    output wire        SDRAM_CKE,
+    output wire [12:0] SDRAM_A,
+    output wire [1:0]  SDRAM_BA,
+    inout  wire [15:0] SDRAM_DQ,
+    output wire        SDRAM_DQML,
+    output wire        SDRAM_DQMH,
+    output wire        SDRAM_nCS,
+    output wire        SDRAM_nCAS,
+    output wire        SDRAM_nRAS,
+    output wire        SDRAM_nWE
+);
+
+wire clk_sys = CLK_50M;
+wire locked;
+
+// Same behavioral PLL as the original bench (lock after 16 cycles);
+// only `locked` is used here (controller reset), clk_sys is CLK_50M.
+pll pll
+(
+    .refclk(CLK_50M),
+    .rst(1'b0),
+    .outclk_0(),
+    .outclk_1(),
+    .locked(locked)
+);
+
+// Identical pump module and scenario as the original bench.
+wire        ioctl_download;
+wire        ioctl_wr;
+wire [26:0] ioctl_addr;
+wire [15:0] ioctl_dout;
+wire [15:0] ioctl_index;
+
+ioctl_pump pump
+(
+    .clk(clk_sys),
+    .ioctl_download(ioctl_download),
+    .ioctl_wr(ioctl_wr),
+    .ioctl_addr(ioctl_addr),
+    .ioctl_dout(ioctl_dout),
+    .ioctl_index(ioctl_index)
+);
+
+// SDRAM controller interface (controller outside the core).
+wire [22:0] sdram_addr;
+wire [31:0] sdram_data;
+wire        sdram_we;
+wire        sdram_req;
+wire        sdram_ack;
+wire        sdram_valid;
+wire [31:0] sdram_q;
+
+sdram #(.CLK_FREQ(70.0)) sdram
+(
+  .reset(~locked),
+  .clk(clk_sys),
+
+  .addr(sdram_addr),
+  .data(sdram_data),
+  .we(sdram_we),
+  .req(sdram_req),
+
+  .ack(sdram_ack),
+  .valid(sdram_valid),
+  .q(sdram_q),
+
+  .sdram_a(SDRAM_A),
+  .sdram_ba(SDRAM_BA),
+  .sdram_dq(SDRAM_DQ),
+  .sdram_cke(SDRAM_CKE),
+  .sdram_cs_n(SDRAM_nCS),
+  .sdram_ras_n(SDRAM_nRAS),
+  .sdram_cas_n(SDRAM_nCAS),
+  .sdram_we_n(SDRAM_nWE),
+  .sdram_dqml(SDRAM_DQML),
+  .sdram_dqmh(SDRAM_DQMH)
+);
+
+assign SDRAM_CLK = clk_sys;
+
+// Core reset, composed exactly as in emu (all other terms are 0 in
+// this scenario): RESET | (ioctl_download & !ioctl_index).
+wire core_reset = RESET | (ioctl_download & !ioctl_index);
+
+toaplan_v1 u_core
+(
+    .clk_sys(clk_sys),
+    .reset(core_reset),
+
+    .ioctl_download(ioctl_download),
+    .ioctl_wr(ioctl_wr),
+    .ioctl_addr(ioctl_addr[24:0]),
+    .ioctl_dout(ioctl_dout[7:0]),
+    .ioctl_index(ioctl_index),
+
+    .joy0(16'b0),
+    .joy1(16'b0),
+
+    .sw0(8'h01),
+    .sw1(8'h00),
+    .sw2(8'h00),
+    .pcb(4'd4),
+
+    .turbo_68k(1'b0),
+    .opl2_volume(2'd0),
+    .swap_p1p2(1'b0),
+    .scroll_debug(1'b0),
+    .status19(1'b0),
+    .hs_offset(4'b0),
+    .vs_offset(4'b0),
+    .hs_width(4'b0),
+    .vs_width(4'b0),
+
+    .rgb(),
+    .hbl(),
+    .vbl(),
+    .hsync(),
+    .vsync(),
+
+    .audio_out(),
+
+    .sdram_addr(sdram_addr),
+    .sdram_data(sdram_data),
+    .sdram_we(sdram_we),
+    .sdram_req(sdram_req),
+    .sdram_ack(sdram_ack),
+    .sdram_valid(sdram_valid),
+    .sdram_q(sdram_q)
+);
+
+endmodule
+
+`default_nettype wire
