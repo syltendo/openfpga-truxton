@@ -1,0 +1,112 @@
+//============================================================================
+// truxton_adapter -- glue between jtframe_pocket_base and toaplan_v1.
+//
+// Jalon 2 state: SKELETON WIRING ONLY. The connections below follow the
+// Mission 7 architecture (sections 3.4 and 3.7) but nothing here is
+// functionally validated yet:
+//  - the ioctl index translation (slot 1 -> index 0) and the
+//    prog_rdy = sdram_ack wiring are in place, but the exact phasing of
+//    prog_rdy against base's serializer (the 4th-byte freeze rule) is
+//    Jalon 3 work, proven in simulation before any hardware use;
+//  - the input/DIP/status routing follows the MRA bit layout, but the
+//    input matrix and DIP behaviour are validated at Jalon 6.
+//
+// Syl's Jalon 2 decisions applied here: Swap P1/P2, Turbo 68k and
+// Scroll-debug are NOT exposed in v1 (tied to 0, the parity scenario);
+// status19 and the sync offsets/widths are tied to 0 as well.
+//============================================================================
+module truxton_adapter(
+    // ---- from jtframe_pocket_base ----
+    input  wire [25:0] base_ioctl_addr,
+    input  wire [ 7:0] base_ioctl_dout,
+    input  wire        base_ioctl_wr,
+    input  wire        base_ioctl_rom,    // dataslot id == 1 (ROM)
+    input  wire        base_ioctl_ram,    // dataslot id == 2 (NVRAM)
+    input  wire        base_ioctl_cart,   // dataslot id == 4
+    input  wire        base_ioctl_lock,   // dataslot id == 17
+    input  wire        base_ioctl_cheat,  // dataslot id == 16
+    input  wire        base_rst_req,      // host/DIP-change reset request
+    input  wire [31:0] dipsw,
+    input  wire [63:0] status,
+    input  wire [15:0] joystick1,
+    input  wire [15:0] joystick2,
+    input  wire [ 3:0] but_start,
+    input  wire [ 3:0] but_coin,
+    // ---- from the SDRAM controller ----
+    input  wire        sdram_ack,
+    // ---- to jtframe_pocket_base ----
+    output wire        prog_rdy,
+    // ---- to toaplan_v1 ----
+    output wire        core_reset,
+    output wire        core_ioctl_download,
+    output wire        core_ioctl_wr,
+    output wire [24:0] core_ioctl_addr,
+    output wire [ 7:0] core_ioctl_dout,
+    output wire [15:0] core_ioctl_index,
+    output wire [15:0] joy0,
+    output wire [15:0] joy1,
+    output wire [ 7:0] sw0,
+    output wire [ 7:0] sw1,
+    output wire [ 7:0] sw2,
+    output wire [ 3:0] pcb,
+    output wire        turbo_68k,
+    output wire [ 1:0] opl2_volume,
+    output wire        swap_p1p2,
+    output wire        scroll_debug,
+    output wire        status19,
+    output wire [ 3:0] hs_offset,
+    output wire [ 3:0] vs_offset,
+    output wire [ 3:0] hs_width,
+    output wire [ 3:0] vs_width
+);
+
+// --- Download path -----------------------------------------------------
+// base presents the ROM dataslot (id 1); rom_controller inside
+// toaplan_v1 expects the MiSTer convention, index 0. The index is only
+// sampled while ioctl_download is high, so it is simply tied to 0.
+assign core_ioctl_download = base_ioctl_rom;
+assign core_ioctl_wr       = base_ioctl_wr;
+assign core_ioctl_addr     = base_ioctl_addr[24:0];
+assign core_ioctl_dout     = base_ioctl_dout;
+assign core_ioctl_index    = 16'd0;
+
+// prog_rdy skeleton wiring: the controller's ack pulse is the pacing
+// signal of the Mission 3 freeze rule. Phasing vs base's prog_wait
+// logic is Jalon 3 (simulation first).
+assign prog_rdy = sdram_ack;
+
+// --- Reset composition -------------------------------------------------
+// Mirrors the original emu composition RESET | status[0] |
+// (ioctl_download & !ioctl_index): base's rst_req covers the host
+// reset request and DIP-change resets (jtframe_pocket_cfg), and any
+// non-ROM dataslot session holds the game in reset. status[0] has no
+// Pocket source in v1.
+assign core_reset = base_rst_req | base_ioctl_ram | base_ioctl_cart |
+                    base_ioctl_lock | base_ioctl_cheat;
+
+// --- DIP switches and board select -------------------------------------
+assign sw0 = dipsw[7:0];    // DSWA
+assign sw1 = dipsw[15:8];   // DSWB
+assign sw2 = dipsw[23:16];  // TJUMP (bits [3:0] used)
+assign pcb = 4'd4;          // Truxton, frozen (Mission 7 section 3.4)
+
+// --- Reduced status -----------------------------------------------------
+assign opl2_volume  = status[44:43];
+assign turbo_68k    = 1'b0;   // not exposed in v1 (Syl, Jalon 2)
+assign swap_p1p2    = 1'b0;   // not exposed in v1 (Syl, Jalon 2)
+assign scroll_debug = 1'b0;   // not exposed in v1 (Syl, Jalon 2)
+assign status19     = 1'b0;   // refresh_mod frozen at 0
+assign hs_offset    = 4'd0;
+assign vs_offset    = 4'd0;
+assign hs_width     = 4'd0;
+assign vs_width     = 4'd0;
+
+// --- Joysticks (MiSTer layout, Mission 7 section 3.7) -------------------
+// joy[7:0] = directions + buttons (identical in both formats),
+// [8] Start1, [9] Start2, [10] Coin A, [11] Coin B, [12] Pause (no
+// consumer in toaplan_v1: the pause module is not reintroduced in v1).
+assign joy0 = { 3'b000, 1'b0, but_coin[1], but_coin[0],
+                but_start[1], but_start[0], joystick1[7:0] };
+assign joy1 = { 8'b0000_0000, joystick2[7:0] };
+
+endmodule

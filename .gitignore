@@ -6,3 +6,16 @@ sim/run-extr/
 sim/netlists/
 obj_dir/
 *.bin
+
+# Quartus build (syn/)
+syn/output_files/
+syn/db/
+syn/incremental_db/
+syn/*.mem
+syn/*.rpt
+syn/*.summary
+syn/*.smsg
+syn/*.done
+syn/*.jdi
+syn/*.pin
+syn/*.qws

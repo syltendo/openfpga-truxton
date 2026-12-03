@@ -1,0 +1,475 @@
+//============================================================================
+// truxton_top -- Analogue Pocket top level for the Truxton / Tatsujin
+// (Toaplan V1) core. Jalon 2 SKELETON: this file's job is to compile and
+// fit on the Pocket FPGA (Cyclone V 5CEBA4F23C8) with the real design
+// inside. Functional bring-up (ROM loading, SDRAM behaviour, video,
+// audio, inputs) belongs to Jalons 3-6; every signal tied to a fixed
+// value for the skeleton is listed in the Jalon 2 report.
+//
+// Structure (Mission 7 architecture):
+//   truxton_pll (70 MHz) -> jtframe_pocket_base (vendored, unmodified)
+//                        -> truxton_adapter -> toaplan_v1 (validated)
+//                        -> sdram (original Toaplan controller, VHDL,
+//                           original MiSTer geometry -- COL=10 is Jalon 3)
+//
+// The APF pin list is identical to jtframe_pocket_top's, so the fork's
+// pocket.qsf pin assignments apply unchanged.
+//============================================================================
+module truxton_top(
+    // clock inputs 74.25 MHz, not phase aligned
+    input             clk_74a,
+    input             clk_74b,
+
+    // cartridge interface
+    inout     [7:0]   cart_tran_bank2,
+    output            cart_tran_bank2_dir,
+    inout     [7:0]   cart_tran_bank3,
+    output            cart_tran_bank3_dir,
+    inout     [7:0]   cart_tran_bank1,
+    output            cart_tran_bank1_dir,
+    inout     [7:4]   cart_tran_bank0,
+    output            cart_tran_bank0_dir,
+    inout             cart_tran_pin30,
+    output            cart_tran_pin30_dir,
+    output            cart_pin30_pwroff_reset,
+    inout             cart_tran_pin31,
+    output            cart_tran_pin31_dir,
+
+    // infrared
+    input             port_ir_rx,
+    output            port_ir_tx,
+    output            port_ir_rx_disable,
+
+    // GBA link port
+    inout             port_tran_si,
+    output            port_tran_si_dir,
+    inout             port_tran_so,
+    output            port_tran_so_dir,
+    inout             port_tran_sck,
+    output            port_tran_sck_dir,
+    inout             port_tran_sd,
+    output            port_tran_sd_dir,
+
+    // cellular psram 0 and 1
+    output    [21:16] cram0_a,
+    inout     [15:0]  cram0_dq,
+    input             cram0_wait,
+    output            cram0_clk,
+    output            cram0_adv_n,
+    output            cram0_cre,
+    output            cram0_ce0_n,
+    output            cram0_ce1_n,
+    output            cram0_oe_n,
+    output            cram0_we_n,
+    output            cram0_ub_n,
+    output            cram0_lb_n,
+
+    output    [21:16] cram1_a,
+    inout     [15:0]  cram1_dq,
+    input             cram1_wait,
+    output            cram1_clk,
+    output            cram1_adv_n,
+    output            cram1_cre,
+    output            cram1_ce0_n,
+    output            cram1_ce1_n,
+    output            cram1_oe_n,
+    output            cram1_we_n,
+    output            cram1_ub_n,
+    output            cram1_lb_n,
+
+    // sdram, 512 Mbit 16bit (64 MBytes)
+    output    [12:0]  dram_a,
+    output    [1:0]   dram_ba,
+    inout     [15:0]  dram_dq,
+    output    [1:0]   dram_dqm,
+    output            dram_clk,
+    output            dram_cke,
+    output            dram_ras_n,
+    output            dram_cas_n,
+    output            dram_we_n,
+
+    // sram, 2 Mbit 16bit (256kB)
+    output    [16:0]  sram_a,
+    inout     [15:0]  sram_dq,
+    output            sram_oe_n,
+    output            sram_we_n,
+    output            sram_ub_n,
+    output            sram_lb_n,
+
+    // vblank driven by dock
+    input             vblank,
+
+    // i/o to 6515D breakout usb uart
+    output            dbg_tx,
+    input             dbg_rx,
+
+    // i/o pads near jtag connector
+    output            user1,
+    input             user2,
+
+    // RFU internal i2c bus
+    inout             aux_sda,
+    output            aux_scl,
+
+    // RFU, do not use
+    inout             bist,
+    output            vpll_feed,
+
+    // video, audio output to scaler
+    output     [11:0] scal_vid,
+    output            scal_clk,
+    output            scal_de,
+    output            scal_skip,
+    output            scal_vs,
+    output            scal_hs,
+
+    output            scal_audmclk,
+    input             scal_audadc,
+    output            scal_auddac,
+    output            scal_audlrck,
+
+    inout             spi_clk,
+    inout       [1:0] spi_dio,
+    input             spi_ss,
+
+    // controller data
+    inout             bridge_1wire
+);
+
+// ---------------------------------------------------------------------
+// Clocks: dedicated 70 MHz game PLL (Jalon 2 decision 1).
+// clk_rom = clk48 = clk_sys: jtframe_pocket_base only consumes clk48
+// in its line-frame-buffer path, which is not compiled in (no
+// JTFRAME_LF_BUFFER); its other blocks run on clk_rom/clk_sys, which
+// are the same clock in the jtframe Pocket model too.
+// ---------------------------------------------------------------------
+wire clk_sys;
+wire pll_locked;
+
+truxton_pll u_pll(
+    .refclk   ( clk_74a   ),
+    .rst      ( 1'b0      ),
+    .outclk_0 ( clk_sys   ),
+    .outclk_1 ( dram_clk  ),
+    .locked   ( pll_locked)
+);
+
+// ---------------------------------------------------------------------
+// Core <-> base wiring
+// ---------------------------------------------------------------------
+wire [23:0] rgb;
+wire        hbl, vbl, hsync, vsync;
+wire        pxl_cen, pxl2_cen;
+wire signed [15:0] audio_out;
+
+wire [31:0] dipsw;
+wire [63:0] status;
+wire [17:0] core_mod;
+wire [15:0] joystick1, joystick2;
+wire [ 3:0] but_start, but_coin;
+wire        base_rst_req;
+
+wire [25:0] base_ioctl_addr;
+wire [ 7:0] base_ioctl_dout;
+wire        base_ioctl_wr, base_ioctl_ram, base_ioctl_cart,
+            base_ioctl_lock, base_ioctl_cheat, base_ioctl_rom;
+wire        prog_rdy;
+
+wire        game_reset;
+wire        core_ioctl_download, core_ioctl_wr;
+wire [24:0] core_ioctl_addr;
+wire [ 7:0] core_ioctl_dout;
+wire [15:0] core_ioctl_index;
+wire [15:0] joy0, joy1;
+wire [ 7:0] sw0, sw1, sw2;
+wire [ 3:0] pcb;
+wire        turbo_68k, swap_p1p2, scroll_debug, status19;
+wire [ 1:0] opl2_volume;
+wire [ 3:0] hs_offset, vs_offset, hs_width, vs_width;
+
+wire [22:0] core_sdram_addr;
+wire [31:0] core_sdram_data, sdram_q;
+wire        core_sdram_we, core_sdram_req, sdram_ack, sdram_valid;
+
+jtframe_pocket_base #(
+    .SIGNED_SND ( 1'b1 ),
+    .COLORW     ( 8    )
+) u_base (
+    .rst          ( ~pll_locked  ),
+    .rst_req      ( base_rst_req ),
+    .clk_74a      ( clk_74a      ),
+    .clk_sys      ( clk_sys      ),
+    .clk_rom      ( clk_sys      ),
+    .clk48        ( clk_sys      ),
+    .pxl_cen      ( pxl_cen      ),
+    .pxl2_cen     ( pxl2_cen     ),
+    .sdram_init   ( pll_locked   ),   // skeleton tie (Jalon 3: real init state)
+    .osd_shown    (              ),
+    .core_mod     ( core_mod     ),
+    .game_vol     (              ),
+    .black_frame  ( 2'b00        ),
+    .rotate       ( {1'b0, core_mod[0]} ),  // vertical bit from MOD; sense = Jalon 4
+    .dipsw        ( dipsw        ),
+    .prog_we      ( base_ioctl_rom ),
+    .prog_rdy     ( prog_rdy     ),
+    .spi_clk      ( spi_clk      ),
+    .spi_dio      ( spi_dio      ),
+    .spi_ss       ( spi_ss       ),
+    .base_rgb     ( rgb          ),
+    .game_r       ( rgb[23:16]   ),
+    .game_g       ( rgb[15:8]    ),
+    .game_b       ( rgb[7:0]     ),
+    .base_LHBL    ( ~hbl         ),
+    .base_LVBL    ( ~vbl         ),
+    .base_hs      ( hsync        ),
+    .base_vs      ( vsync        ),
+    .scal_vid     ( scal_vid     ),
+    .scal_clk     ( scal_clk     ),
+    .scal_de      ( scal_de      ),
+    .scal_skip    ( scal_skip    ),
+    .scal_vs      ( scal_vs      ),
+    .scal_hs      ( scal_hs      ),
+    .status       ( status       ),
+    .joystick1    ( joystick1    ),
+    .joystick2    ( joystick2    ),
+    .joystick3    (              ),
+    .joystick4    (              ),
+    .joyana_l1    (              ),
+    .joyana_r1    (              ),
+    .joyana_l2    (              ),
+    .joyana_r2    (              ),
+    .joyana_l3    (              ),
+    .joyana_r3    (              ),
+    .joyana_l4    (              ),
+    .joyana_r4    (              ),
+    .but_coin     ( but_coin     ),
+    .but_start    ( but_start    ),
+    .board_gfx    (              ),
+    .board_plus   (              ),
+    .board_minus  (              ),
+    .mouse_dx     (              ),
+    .mouse_dy     (              ),
+    .mouse_f      (              ),
+    .mouse_idx    (              ),
+    .mouse_st     (              ),
+    .snd_left     ( audio_out    ),
+    .snd_right    ( audio_out    ),
+    .snd_sample   ( 1'b0         ),   // unused inside jtframe_pocket_audio
+    .audio_mclk   ( scal_audmclk ),
+    .audio_dac    ( scal_auddac  ),
+    .audio_lrck   ( scal_audlrck ),
+    .bridge_1wire ( bridge_1wire ),
+    // Line-frame buffer: not compiled in; inputs tied off
+    .ln_we        ( 1'b0         ),
+    .game_vrender ( 8'd0         ),
+    .game_hdump   ( 9'd0         ),
+    .ln_addr      ( 9'd0         ),
+    .ln_data      ( 16'd0        ),
+    .ln_done      ( 1'b0         ),
+    .ln_hs        (              ),
+    .ln_vs        (              ),
+    .ln_lvbl      (              ),
+    .ln_dout      (              ),
+    .ln_pxl       (              ),
+    .ln_v         (              ),
+    .fb_keep      ( 1'b0         ),
+    // PSRAM (driven by base's tied-off CRAM outputs without LF buffer)
+    .cr_addr      ( cram0_a      ),
+    .cr_adq       ( cram0_dq     ),
+    .cr_advn      ( cram0_adv_n  ),
+    .cr_cen       ( {cram0_ce1_n, cram0_ce0_n} ),
+    .cr_clk       ( cram0_clk    ),
+    .cr_cre       ( cram0_cre    ),
+    .cr_dsn       ( {cram0_ub_n, cram0_lb_n} ),
+    .cr_oen       ( cram0_oe_n   ),
+    .cr_wen       ( cram0_we_n   ),
+    .cr_wait      ( cram0_wait   ),
+    // ROM load from SPI
+    .ioctl_addr   ( base_ioctl_addr  ),
+    .ioctl_dout   ( base_ioctl_dout  ),
+    .ioctl_din    ( 8'd0             ),  // no upload path in v1
+    .ioctl_wr     ( base_ioctl_wr    ),
+    .ioctl_ram    ( base_ioctl_ram   ),
+    .ioctl_lock   ( base_ioctl_lock  ),
+    .ioctl_cheat  ( base_ioctl_cheat ),
+    .ioctl_rom    ( base_ioctl_rom   ),
+    .ioctl_cart   ( base_ioctl_cart  ),
+    .st_addr      ( 8'd0             ),
+    .debug_bus    ( 8'd0             ),
+    .st_dout      (                  ),
+    // Analogizer outputs: not used by this core
+    .cart3_vid    (              ),
+    .cart2_vid    (              ),
+    .cart1_vid    (              ),
+    .cart1_vdir   (              ),
+    .cart2_vdir   (              ),
+    .cart3_vdir   (              ),
+    .yc_vid       (              ),
+    .yc_en        (              ),
+    .anv_en       (              ),
+    .ps2_clk      (              ),
+    .ps2_data     (              ),
+    .snac_p1      ( 16'd0        ),
+    .snac_p2      ( 16'd0        ),
+    .snac_p3      ( 16'd0        ),
+    .snac_p4      ( 16'd0        ),
+    .snac_cfg     (              )
+);
+
+truxton_adapter u_adapter(
+    .base_ioctl_addr  ( base_ioctl_addr  ),
+    .base_ioctl_dout  ( base_ioctl_dout  ),
+    .base_ioctl_wr    ( base_ioctl_wr    ),
+    .base_ioctl_rom   ( base_ioctl_rom   ),
+    .base_ioctl_ram   ( base_ioctl_ram   ),
+    .base_ioctl_cart  ( base_ioctl_cart  ),
+    .base_ioctl_lock  ( base_ioctl_lock  ),
+    .base_ioctl_cheat ( base_ioctl_cheat ),
+    .base_rst_req     ( base_rst_req     ),
+    .dipsw            ( dipsw            ),
+    .status           ( status           ),
+    .joystick1        ( joystick1        ),
+    .joystick2        ( joystick2        ),
+    .but_start        ( but_start        ),
+    .but_coin         ( but_coin         ),
+    .sdram_ack        ( sdram_ack        ),
+    .prog_rdy         ( prog_rdy         ),
+    .core_reset       ( game_reset       ),
+    .core_ioctl_download ( core_ioctl_download ),
+    .core_ioctl_wr    ( core_ioctl_wr    ),
+    .core_ioctl_addr  ( core_ioctl_addr  ),
+    .core_ioctl_dout  ( core_ioctl_dout  ),
+    .core_ioctl_index ( core_ioctl_index ),
+    .joy0             ( joy0             ),
+    .joy1             ( joy1             ),
+    .sw0              ( sw0              ),
+    .sw1              ( sw1              ),
+    .sw2              ( sw2              ),
+    .pcb              ( pcb              ),
+    .turbo_68k        ( turbo_68k        ),
+    .opl2_volume      ( opl2_volume      ),
+    .swap_p1p2        ( swap_p1p2        ),
+    .scroll_debug     ( scroll_debug     ),
+    .status19         ( status19         ),
+    .hs_offset        ( hs_offset        ),
+    .vs_offset        ( vs_offset        ),
+    .hs_width         ( hs_width         ),
+    .vs_width         ( vs_width         )
+);
+
+toaplan_v1 u_core(
+    .clk_sys        ( clk_sys        ),
+    .reset          ( game_reset     ),
+    .ioctl_download ( core_ioctl_download ),
+    .ioctl_wr       ( core_ioctl_wr  ),
+    .ioctl_addr     ( core_ioctl_addr ),
+    .ioctl_dout     ( core_ioctl_dout ),
+    .ioctl_index    ( core_ioctl_index ),
+    .joy0           ( joy0           ),
+    .joy1           ( joy1           ),
+    .sw0            ( sw0            ),
+    .sw1            ( sw1            ),
+    .sw2            ( sw2            ),
+    .pcb            ( pcb            ),
+    .turbo_68k      ( turbo_68k      ),
+    .opl2_volume    ( opl2_volume    ),
+    .swap_p1p2      ( swap_p1p2      ),
+    .scroll_debug   ( scroll_debug   ),
+    .status19       ( status19       ),
+    .hs_offset      ( hs_offset      ),
+    .vs_offset      ( vs_offset      ),
+    .hs_width       ( hs_width       ),
+    .vs_width       ( vs_width       ),
+    .rgb            ( rgb            ),
+    .hbl            ( hbl            ),
+    .vbl            ( vbl            ),
+    .hsync          ( hsync          ),
+    .vsync          ( vsync          ),
+    .pxl_cen        ( pxl_cen        ),
+    .pxl2_cen       ( pxl2_cen       ),
+    .audio_out      ( audio_out      ),
+    .sdram_addr     ( core_sdram_addr ),
+    .sdram_data     ( core_sdram_data ),
+    .sdram_we       ( core_sdram_we  ),
+    .sdram_req      ( core_sdram_req ),
+    .sdram_ack      ( sdram_ack      ),
+    .sdram_valid    ( sdram_valid    ),
+    .sdram_q        ( sdram_q        )
+);
+
+// Original Toaplan SDRAM controller (VHDL), original MiSTer geometry
+// at this jalon (COL=9 default): only the fit matters here.
+sdram #(.CLK_FREQ(70.0)) u_sdram(
+    .reset     ( ~pll_locked    ),
+    .clk       ( clk_sys        ),
+    .addr      ( core_sdram_addr ),
+    .data      ( core_sdram_data ),
+    .we        ( core_sdram_we  ),
+    .req       ( core_sdram_req ),
+    .ack       ( sdram_ack      ),
+    .valid     ( sdram_valid    ),
+    .q         ( sdram_q        ),
+    .sdram_a   ( dram_a         ),
+    .sdram_ba  ( dram_ba        ),
+    .sdram_dq  ( dram_dq        ),
+    .sdram_cke ( dram_cke       ),
+    .sdram_cs_n(                ),   // no CS pin on Pocket (pocket.qsf)
+    .sdram_ras_n( dram_ras_n    ),
+    .sdram_cas_n( dram_cas_n    ),
+    .sdram_we_n ( dram_we_n     ),
+    .sdram_dqml ( dram_dqm[0]   ),
+    .sdram_dqmh ( dram_dqm[1]   )
+);
+
+// ---------------------------------------------------------------------
+// Unused Pocket ports (same tie-offs as jtframe_pocket_top where it
+// leaves blocks unused; the cartridge/analogizer path is not used by
+// this core -- jtframe_pocket_base's analog video outputs are left
+// unconnected above).
+// ---------------------------------------------------------------------
+assign port_ir_tx              = 1'b0;
+assign port_ir_rx_disable      = 1'b1;
+assign cart_tran_bank3         = 8'hzz;
+assign cart_tran_bank3_dir     = 1'b0;
+assign cart_tran_bank2         = 8'hzz;
+assign cart_tran_bank2_dir     = 1'b0;
+assign cart_tran_bank1         = 8'hzz;
+assign cart_tran_bank1_dir     = 1'b0;
+assign cart_tran_bank0         = 4'hz;
+assign cart_tran_bank0_dir     = 1'b0;
+assign cart_tran_pin30         = 1'bz;
+assign cart_tran_pin30_dir     = 1'b0;
+assign cart_pin30_pwroff_reset = 1'b0;
+assign cart_tran_pin31         = 1'bz;
+assign cart_tran_pin31_dir     = 1'b0;
+assign port_tran_so            = 1'bz;
+assign port_tran_so_dir        = 1'b0;
+assign port_tran_si            = 1'bz;
+assign port_tran_si_dir        = 1'b0;
+assign port_tran_sck           = 1'bz;
+assign port_tran_sck_dir       = 1'b0;
+assign port_tran_sd            = 1'bz;
+assign port_tran_sd_dir        = 1'b0;
+assign cram1_a                 = 6'd0;
+assign cram1_dq                = 16'd0;
+assign cram1_clk               = 1'b0;
+assign cram1_adv_n             = 1'b1;
+assign cram1_cre               = 1'b0;
+assign cram1_ce0_n             = 1'b1;
+assign cram1_ce1_n             = 1'b1;
+assign cram1_oe_n              = 1'b1;
+assign cram1_we_n              = 1'b1;
+assign cram1_ub_n              = 1'b1;
+assign cram1_lb_n              = 1'b1;
+assign sram_a                  = 17'd0;
+assign sram_oe_n               = 1'b1;
+assign sram_we_n               = 1'b1;
+assign sram_ub_n               = 1'b1;
+assign sram_lb_n               = 1'b1;
+assign dbg_tx                  = 1'b0;
+assign aux_scl                 = 1'b0;
+assign user1                   = 1'bz;
+assign vpll_feed               = 1'bz;
+assign bist                    = 1'bz;
+
+endmodule
