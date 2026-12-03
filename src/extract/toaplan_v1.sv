@@ -69,6 +69,13 @@ module toaplan_v1
     output wire        hsync,
     output wire        vsync,
 
+    // Observation outputs (Jalon 2): the internal pixel enables, exposed
+    // unchanged for jtframe_pocket_video. No logic added or modified --
+    // these ports are wired straight to the existing clk_7M / clk_14M
+    // nets (see the assigns next to their declaration below).
+    output wire        pxl_cen,       // = clk_7M  (pixel enable)
+    output wire        pxl2_cen,      // = clk_14M (2x pixel enable)
+
     // Final audio sample after OPL2 gain, clk_sys domain
     output reg signed [15:0] audio_out,
 
@@ -209,6 +216,10 @@ wire key_p2_up = 1'b0, key_p2_left = 1'b0, key_p2_down = 1'b0, key_p2_right = 1'
      key_p2_a = 1'b0, key_p2_b = 1'b0, key_p2_c = 1'b0;
 
 reg  clk_3_5M, clk_7M, clk_10M, clk_14M;
+
+// Observation outputs (Jalon 2): direct taps on the existing enable nets.
+assign pxl_cen  = clk_7M;
+assign pxl2_cen = clk_14M;
 
 localparam  CLKSYS=70;
 

@@ -309,3 +309,27 @@ stricte du bus 68000 cycle par cycle, identité du flux vidéo et des
 sample_valid reproduit exactement la séquence AUDIO_L de l'original).
 Zéro divergence. La fenêtre couverte : download complet + boot
 complet + 150 frames d'attract (≈ 2,6 s d'attract effectif).
+
+## Revalidation Jalon 2 — ports d'observation pxl_cen / pxl2_cen
+
+Au jalon 2 (intégration APF), deux sorties d'observation ont été
+ajoutées à `src/extract/toaplan_v1.sv` : `pxl_cen` et `pxl2_cen`,
+reliées par deux `assign` aux nets internes existants `clk_7M` et
+`clk_14M` (aucune logique ajoutée ni modifiée — voir le diff du
+commit). Le banc a été intégralement relancé (`make extr`,
+`make run-extr`, `make compare`) le 2026-12-02 :
+
+```
+RESULT cycles=326057992 bus=93159426 vid=32605800 frames=150 aud=231575
+HASH bus=53f81d107da874d4 vid=66d13a8314333e59 frm=c3a73b78e2fb3558 aud=7a714353565a9d5d
+STOPPED COMPLETE
+
+bus: orig 93159426 records, extr 93159426 records -> IDENTICAL
+vid: orig 32605800 records, extr 32605800 records -> IDENTICAL
+frm: orig 150 records, extr 150 records -> IDENTICAL
+aud: IDENTICAL (offset 0)
+VERDICT: PARITY OK
+```
+
+Les quatre hashs sont inchangés par rapport au jalon 1 : l'ajout des
+ports d'observation est sans effet sur le comportement du module.
