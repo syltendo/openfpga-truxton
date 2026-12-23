@@ -1,0 +1,51 @@
+name: Compile Pocket skeleton
+
+# Jalon 2 fit proof: full Quartus flow (synthesis + fitter + timing)
+# for the APF skeleton in syn/, on the Pocket Cyclone V 5CEBA4F23C8.
+# No ROMs, no release: reports and the raw .rbf are CI artifacts only.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compile with Quartus
+        run: |
+          docker run --rm \
+            -v "$PWD:/build" -w /build/syn \
+            -e QUARTUS_BIN=. \
+            raetro/quartus:21.1.1 \
+            bash -c './build.sh 2>&1 | tee compile.log; exit ${PIPESTATUS[0]}'
+
+      - name: Fit summary
+        if: always()
+        run: |
+          {
+            echo '## Truxton Pocket skeleton — Quartus summaries'
+            for f in syn/output_files/*.summary; do
+              [ -f "$f" ] || continue
+              echo "### $f"
+              echo '```'
+              cat "$f"
+              echo '```'
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: truxton-quartus-reports
+          path: |
+            syn/compile.log
+            syn/output_files/*.rpt
+            syn/output_files/*.summary
+            syn/output_files/*.rbf
+          if-no-files-found: warn
+          retention-days: 14
