@@ -6,10 +6,13 @@ Pocket, based on Erin Olafson's (va7deo) MiSTer core
 inherits the same license; the OPL2 implementation is LGPLv3+, T80 is
 BSD-like, see the source headers).
 
-Status: **Jalon 1** — mechanical extraction of the game logic into a
+Status: **Jalon 2** — mechanical extraction of the game logic into a
 self-contained `toaplan_v1` module, proven by a cycle-level parity bench
-against the unmodified MiSTer core in simulation. No APF/Pocket
-integration yet (no Pocket PLL, no APF top, no Pocket video/audio).
+against the unmodified MiSTer core in simulation (Jalon 1), plus an APF
+skeleton (`hdl/truxton_top.v`, 70 MHz PLL, Quartus project in `syn/`)
+whose fit on the Pocket Cyclone V is proven by CI
+(`.github/workflows/compile.yml`). Functional loading, video, audio and
+inputs are later jalons. No ROMs are included and there is no release yet.
 
 Layout:
 
