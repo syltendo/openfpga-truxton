@@ -7,7 +7,12 @@ name: Compile Pocket skeleton
 on:
   push:
     branches: [main]
+    paths-ignore: ['.github/**']
   workflow_dispatch:
+    inputs:
+      stage:
+        description: 'full or synth'
+        default: 'full'
 
 jobs:
   compile:
@@ -22,7 +27,8 @@ jobs:
             -v "$PWD:/build" -w /build/syn \
             -e QUARTUS_BIN=. \
             raetro/quartus:21.1.1 \
-            bash -c './build.sh 2>&1 | tee compile.log; exit ${PIPESTATUS[0]}'
+            -e STAGE="${{ inputs.stage || 'full' }}" \
+            bash -c 'if [ "$STAGE" = synth ]; then cp ../src/shared/fx68k/microrom.mem ../src/shared/fx68k/nanorom.mem .; quartus_map pocket -c pocket 2>&1 | tee compile.log; exit ${PIPESTATUS[0]}; else ./build.sh 2>&1 | tee compile.log; exit ${PIPESTATUS[0]}; fi'
 
       - name: Fit summary
         if: always()
