@@ -26,8 +26,8 @@ jobs:
           docker run --rm \
             -v "$PWD:/build" -w /build/syn \
             -e QUARTUS_BIN=. \
-            raetro/quartus:21.1.1 \
             -e STAGE="${{ inputs.stage || 'full' }}" \
+            raetro/quartus:21.1.1 \
             bash -c 'if [ "$STAGE" = synth ]; then cp ../src/shared/fx68k/microrom.mem ../src/shared/fx68k/nanorom.mem .; quartus_map pocket -c pocket 2>&1 | tee compile.log; exit ${PIPESTATUS[0]}; else ./build.sh 2>&1 | tee compile.log; exit ${PIPESTATUS[0]}; fi'
 
       - name: Fit summary
