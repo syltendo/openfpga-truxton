@@ -8,7 +8,7 @@ Le chargement fonctionnel (jalon 3), la vidéo (jalon 4), l'audio
 
 ## Structure
 
-- `pocket.qpf` / `pocket.qsf` — projet Quartus, révision `truxton`.
+- `pocket.qpf` / `pocket.qsf` — projet Quartus, révision `pocket`.
   Le QSF reprend les affectations de broches et le device
   (Cyclone V **5CEBA4F23C8**) du `pocket.qsf` du target Pocket de
   jtframe (fork openfpga-gradius), avec `TOP_LEVEL_ENTITY truxton_top`
@@ -20,7 +20,7 @@ Le chargement fonctionnel (jalon 3), la vidéo (jalon 4), l'audio
   repris de `rtl/fx68k/fx68k.sdc` de zerowing.
 - `build.sh` — copie `microrom.mem` / `nanorom.mem` (lus par
   `$readmemb` sous noms nus dans fx68k) puis lance
-  `quartus_sh --flow compile pocket -c truxton`.
+  `quartus_sh --flow compile pocket -c pocket`.
 - `../hdl/` — `truxton_top.v` (top APF), `truxton_adapter.v`
   (adaptateur base ↔ toaplan_v1), `truxton_pll.v` /
   `truxton_pll_0002.v` (PLL jeu), `segment_wrappers.v` (wrappers

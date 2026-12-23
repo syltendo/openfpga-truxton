@@ -14,4 +14,4 @@ export PATH="$QUARTUS_BIN:$PATH"
 
 cp ../src/shared/fx68k/microrom.mem ../src/shared/fx68k/nanorom.mem .
 
-quartus_sh --flow compile pocket -c truxton
+quartus_sh --flow compile pocket -c pocket
