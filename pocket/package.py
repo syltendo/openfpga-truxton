@@ -4,7 +4,10 @@
 Usage:
     package.py --rbf pocket.rbf --icon icon.bin --out truxton-pocket-prototype.zip
 
-The bitstream comes from CI (syn/output_files/pocket.rbf). The icon is
+The bitstream comes from CI (syn/output_files/pocket.rbf). APF wants
+an RBF_R: the same bitstream with the bits of every byte reversed --
+a plain rename of the Quartus .rbf gives "Error in framework - RS:
+BRIDGE not responding" on hardware (2026-12-24). The icon is
 Syl's signature icon.bin, shared by his other cores. The assembled
 truxton.rom (2,113,536 bytes, built from the user's own truxton.zip
 with the bundled MRA) belongs in Assets/truxton/common/ on the card;
@@ -196,7 +199,18 @@ def main():
     args = ap.parse_args()
 
     with open(args.rbf, "rb") as f:
-        rbf = f.read()
+        quartus_rbf = f.read()
+    # APF RBF_R conversion: reverse the bits of every byte. Guard on
+    # the sync pattern so a plain rename (or a double conversion of an
+    # already-converted file) cannot slip through: the raw Quartus
+    # stream has 6a6a6a6a after the 0xFF padding, the RBF_R 56565656.
+    rev = bytes(int("{:08b}".format(i)[::-1], 2) for i in range(256))
+    rbf = quartus_rbf.translate(rev)
+    if b"\x56\x56\x56\x56" not in rbf[:512]:
+        sys.exit("bitstream sync pattern missing after bit reversal; "
+                 "is --rbf a raw Quartus .rbf?")
+    if b"\x6a\x6a\x6a\x6a" in rbf[:512]:
+        sys.exit("bitstream still carries the raw Quartus sync pattern")
     with open(args.icon, "rb") as f:
         icon = f.read()
     if len(icon) != 2592:
