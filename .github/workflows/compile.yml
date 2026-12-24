@@ -7,7 +7,7 @@ name: Compile Pocket skeleton
 on:
   push:
     branches: [main]
-    paths-ignore: ['.github/**']
+    paths-ignore: ['.github/**', '*.md']
   workflow_dispatch:
     inputs:
       stage:
