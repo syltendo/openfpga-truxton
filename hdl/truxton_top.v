@@ -210,7 +210,16 @@ jtframe_pocket_base #(
     .black_frame  ( 2'b00        ),
     .rotate       ( {1'b0, core_mod[0]} ),  // vertical bit from MOD; sense = Jalon 4
     .dipsw        ( dipsw        ),
-    .prog_we      ( base_ioctl_rom ),
+    // prog_we must pulse only on a real SDRAM write request (the
+    // 4-byte download word is complete), NOT for the whole ROM
+    // dataslot session: base's serializer holds prog_wait while
+    // prog_we is high and then only advances a byte on prog_rdy
+    // (sdram_ack), but the ack needs all 4 bytes first -- a
+    // permanent level deadlocks every word and the ROM lands in
+    // SDRAM as garbage (hardware, 2026-12-24: stale Mirlo frame).
+    // With the request pulse, bytes 0-2 advance on the serializer
+    // timeout and byte 3 triggers the SDRAM write + ack.
+    .prog_we      ( core_sdram_we & core_sdram_req ),
     .prog_rdy     ( prog_rdy     ),
     .spi_clk      ( spi_clk      ),
     .spi_dio      ( spi_dio      ),

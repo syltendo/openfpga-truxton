@@ -5,9 +5,10 @@
 // Mission 7 architecture (sections 3.4 and 3.7) but nothing here is
 // functionally validated yet:
 //  - the ioctl index translation (slot 1 -> index 0) and the
-//    prog_rdy = sdram_ack wiring are in place, but the exact phasing of
-//    prog_rdy against base's serializer (the 4th-byte freeze rule) is
-//    Jalon 3 work, proven in simulation before any hardware use;
+//    prog_rdy = sdram_ack wiring are in place; prog_we in the top is
+//    the SDRAM write-request pulse (core_sdram_we & core_sdram_req),
+//    not the ROM-session level -- the level deadlocked the download
+//    serializer on hardware (2026-12-24, stale previous-core frame);
 //  - the input/DIP/status routing follows the MRA bit layout, but the
 //    input matrix and DIP behaviour are validated at Jalon 6.
 //
@@ -70,9 +71,9 @@ assign core_ioctl_addr     = base_ioctl_addr[24:0];
 assign core_ioctl_dout     = base_ioctl_dout;
 assign core_ioctl_index    = 16'd0;
 
-// prog_rdy skeleton wiring: the controller's ack pulse is the pacing
-// signal of the Mission 3 freeze rule. Phasing vs base's prog_wait
-// logic is Jalon 3 (simulation first).
+// prog_rdy: the controller's ack pulse answers the prog_we write
+// request pulse from the top (see truxton_top.v); bytes 0-2 of each
+// host word advance on base's serializer timeout meanwhile.
 assign prog_rdy = sdram_ack;
 
 // --- Reset composition -------------------------------------------------
