@@ -7,13 +7,12 @@ create_timing_netlist -model slow
 read_sdc
 update_timing_netlist
 
-report_clocks -file output_files/timing_clocks.txt
-report_clock_transfers -file output_files/timing_clock_transfers.txt
-report_unconstrained_paths -file output_files/timing_unconstrained.txt
 report_timing -setup -npaths 100 -detail full_path \
     -file output_files/timing_setup_paths.txt
 report_timing -hold -npaths 20 -detail full_path \
     -file output_files/timing_hold_paths.txt
+report_clocks -file output_files/timing_clocks.txt
+report_clock_transfers -file output_files/timing_clock_transfers.txt
 
 delete_timing_netlist
 project_close
