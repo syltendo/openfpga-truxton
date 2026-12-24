@@ -6,24 +6,27 @@ Pocket, based on Erin Olafson's (va7deo) MiSTer core
 inherits the same license; the OPL2 implementation is LGPLv3+, T80 is
 BSD-like, see the source headers).
 
-Status: **prototype package ready, not yet hardware tested** —
-mechanical extraction of the game logic into a self-contained
-`toaplan_v1` module, proven by a cycle-level parity bench against the
-unmodified MiSTer core in simulation (Jalon 1), plus an APF top
-(`hdl/truxton_top.v`, 70 MHz PLL, Quartus project in `syn/`). Fit and
-timing on the Pocket Cyclone V are proven by CI
-(`.github/workflows/compile.yml`, run 51612256212, 2026-12-24):
-7,419 / 18,480 ALMs (40%), 178 / 308 RAM blocks (58%), worst setup
-slack +0.492 ns and worst hold slack +0.351 ns (slow 85 °C model;
-every corner positive). Getting there meant moving the program/tile
-cache tags into synchronous block RAM (the original asynchronously
-read tag arrays mapped to registers behind 1024:1 muxes and alone
-exceeded the part), constraining the SDRAM read-data capture and the
-Pocket bridge CDC paths for this top's hierarchy, pipelining the
-single-channel audio gain stage, and advancing the SDRAM clock from
--90° to -120°. `pocket/package.py` assembles a prototype package
-(core, instance, MRA, presets; no ROMs). Functional loading, video
-rotation, audio and inputs still need hardware validation.
+Status: **prototype, hardware tested working 2026-12-24** (loading,
+attract, orientation, coin/start, gameplay) — mechanical extraction
+of the game logic into a self-contained `toaplan_v1` module, proven
+by a cycle-level parity bench against the unmodified MiSTer core in
+simulation (Jalon 1), plus an APF top (`hdl/truxton_top.v`, 70 MHz
+PLL, Quartus project in `syn/`). Fit and timing on the Pocket
+Cyclone V are proven by CI (`.github/workflows/compile.yml`, run
+51662960159, 2026-12-24): 7,402 / 18,480 ALMs (40%), 178 / 308 RAM
+blocks (58%), worst setup slack +0.781 ns and worst hold slack
++0.277 ns (slow 85 °C model; every corner positive). Getting there
+meant moving the program/tile cache tags into synchronous block RAM
+(the original asynchronously read tag arrays mapped to registers
+behind 1024:1 muxes and alone exceeded the part), constraining the
+SDRAM read-data capture and the Pocket bridge CDC paths for this
+top's hierarchy, pipelining the single-channel audio gain stage,
+and advancing the SDRAM clock from -90° to -120°.
+`pocket/package.py` assembles a prototype package (core, instance,
+MRA, presets; no ROMs). The game pauses on a plain black screen
+while the Pocket menu is open, and a persistent **Turbo Shot**
+setting (Off by default, after Difficulty) pulses a held Shot one
+frame in five (~11.5 Hz); Bomb is never pulsed.
 No ROMs are included and there is no release yet.
 
 Layout:
