@@ -191,6 +191,19 @@ wire [22:0] core_sdram_addr;
 wire [31:0] core_sdram_data, sdram_q;
 wire        core_sdram_we, core_sdram_req, sdram_ack, sdram_valid;
 
+// prog_we must be a one-cycle PULSE on the rising edge of the SDRAM
+// write request. download_req inside rom_controller is download_buffer's
+// `valid`, a LEVEL held from the 4th byte of a word until the next byte
+// write -- feeding that level to base as prog_we re-arms prog_wait after
+// byte 0 of the next host word, so the serializer then waits for an ack
+// that needs bytes 1-3 first: bytes are dropped, the stream shifts and
+// the ROM lands in SDRAM corrupted (hardware 2026-12-24: red screen;
+// cycle model of serializer+buffer: level = dropped bytes at every
+// host/ack timing, edge pulse = exact stream).
+reg  prog_we_d;
+wire prog_we_pulse = core_sdram_we & core_sdram_req & ~prog_we_d;
+always @(posedge clk_sys) prog_we_d <= core_sdram_we & core_sdram_req;
+
 jtframe_pocket_base #(
     .SIGNED_SND ( 1'b1 ),
     .COLORW     ( 8    )
@@ -210,16 +223,16 @@ jtframe_pocket_base #(
     .black_frame  ( 2'b00        ),
     .rotate       ( {1'b0, core_mod[0]} ),  // vertical bit from MOD; sense = Jalon 4
     .dipsw        ( dipsw        ),
-    // prog_we must pulse only on a real SDRAM write request (the
-    // 4-byte download word is complete), NOT for the whole ROM
-    // dataslot session: base's serializer holds prog_wait while
+    // prog_we: one-cycle pulse when a 4-byte download word completes
+    // (see prog_we_pulse above). Neither the ROM-session level nor the
+    // download_req level works: base's serializer holds prog_wait while
     // prog_we is high and then only advances a byte on prog_rdy
-    // (sdram_ack), but the ack needs all 4 bytes first -- a
-    // permanent level deadlocks every word and the ROM lands in
-    // SDRAM as garbage (hardware, 2026-12-24: stale Mirlo frame).
-    // With the request pulse, bytes 0-2 advance on the serializer
-    // timeout and byte 3 triggers the SDRAM write + ack.
-    .prog_we      ( core_sdram_we & core_sdram_req ),
+    // (sdram_ack), but the ack needs all 4 bytes first -- session level
+    // deadlocked every word (stale Mirlo frame), request level dropped
+    // bytes and shifted the stream (red screen), both 2026-12-24.
+    // With the edge pulse, bytes 0-2 advance on the serializer timeout
+    // and byte 3 triggers the SDRAM write + ack.
+    .prog_we      ( prog_we_pulse ),
     .prog_rdy     ( prog_rdy     ),
     .spi_clk      ( spi_clk      ),
     .spi_dio      ( spi_dio      ),

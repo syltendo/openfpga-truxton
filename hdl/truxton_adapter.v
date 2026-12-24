@@ -79,11 +79,16 @@ assign prog_rdy = sdram_ack;
 // --- Reset composition -------------------------------------------------
 // Mirrors the original emu composition RESET | status[0] |
 // (ioctl_download & !ioctl_index): base's rst_req covers the host
-// reset request and DIP-change resets (jtframe_pocket_cfg), and any
-// non-ROM dataslot session holds the game in reset. status[0] has no
-// Pocket source in v1.
-assign core_reset = base_rst_req | base_ioctl_ram | base_ioctl_cart |
-                    base_ioctl_lock | base_ioctl_cheat;
+// reset request and DIP-change resets (jtframe_pocket_cfg), the ROM
+// dataslot session itself holds the game in reset exactly like the
+// original download term (base_ioctl_rom clears when the host ends
+// the session, down_index=8'hff in jtframe_pocket_cmd), and any other
+// dataslot session does too. status[0] has no Pocket source in v1.
+// The download term was missing in the first prototype: the CPU could
+// run on a partial ROM and the segment caches were never invalidated
+// after the load.
+assign core_reset = base_rst_req | base_ioctl_rom | base_ioctl_ram |
+                    base_ioctl_cart | base_ioctl_lock | base_ioctl_cheat;
 
 // --- DIP switches and board select -------------------------------------
 assign sw0 = dipsw[7:0];    // DSWA
