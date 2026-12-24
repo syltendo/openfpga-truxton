@@ -80,10 +80,11 @@ def validate_interact_preset(preset):
     # right after Demo Sounds, display group (Cabinet/Flip/Rotate)
     # lower, Service Mode and DIP Display last. Variable ids are
     # unchanged so saved settings survive the reorder.
-    expected_order = ["Coin A", "Coin B", "Difficulty", "Lives",
-                      "Bonus Life", "Allow Continue", "Demo Sounds",
-                      "Region", "Cabinet", "Flip Screen",
-                      "Rotate screen", "Service Mode", "DIP Display"]
+    expected_order = ["Coin A", "Coin B", "Difficulty", "Turbo Shot",
+                      "Lives", "Bonus Life", "Allow Continue",
+                      "Demo Sounds", "Region", "Cabinet",
+                      "Flip Screen", "Rotate screen", "Service Mode",
+                      "DIP Display"]
     actual_order = [var["name"] for var in variables]
     if actual_order != expected_order:
         sys.exit(f"settings menu order must be {expected_order}, "
@@ -94,6 +95,12 @@ def validate_interact_preset(preset):
     flip = by_name["Flip Screen"]
     if flip["defaultval"] != 0:
         sys.exit("Flip Screen must default OFF")
+    turbo = by_name["Turbo Shot"]
+    if (turbo["address"] != "0xfb000000" or turbo["defaultval"] != 0
+            or turbo["value"] != (1 << 13) or turbo["valueoff"] != 0
+            or not turbo["persist"]):
+        sys.exit("Turbo Shot must be a persistent status-bit-13 "
+                 "check, Off by default")
     covered = 0
     word = 0xFFFFFFFF  # PocketOS composition starts from all ones
     for var in variables:
@@ -135,6 +142,16 @@ def interact_preset():
         dip("Difficulty", 3, 0x300, [("Normal", 0x000), ("Easy", 0x100),
                                      ("Hard", 0x200),
                                      ("Very Hard", 0x300)], 0),
+        # Turbo Shot (Syl, 2026-12-24): status word bit 13, like
+        # Rotate screen on bit 2, so toggling it does not reset
+        # the core the way a DIP-word change would. Persistent,
+        # Off by default, right after Difficulty (same convention
+        # as Salamander). While On, a held Shot pulses one frame
+        # in five (~11.5 Hz); Bomb is never pulsed.
+        {"name": "Turbo Shot", "id": 13, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfb000000",
+         "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
+         "value": 1 << 13, "valueoff": 0},
         dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
                                  ("4", 0x2000), ("2", 0x3000)], 0),
         dip("Bonus Life", 4, 0xC00,

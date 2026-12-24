@@ -394,6 +394,40 @@ truxton_adapter u_adapter(
     .vs_width         ( vs_width         )
 );
 
+// Turbo Shot (Syl, 2026-12-24): status bit 13, a free bit of the
+// status word (0xfb000000, like Rotate screen on bit 2) so toggling
+// it does not reset the core the way a DIP-word change would.
+// While On, a held Shot (joystick bit 4, button B) is pulsed one
+// video frame in five (~11.5 Hz at Truxton's ~57.6 Hz frame rate,
+// truxton_turbo) instead of being held steady; Bomb (bit 5) is
+// never pulsed. One generator per player, so handheld and docked
+// pad 2 are both covered. Held is gated with the Pocket-menu pause
+// so the pulse train restarts cleanly on menu close.
+wire turbo_en = status[13];
+reg  vbl_z;
+wire frame_tick = vbl & ~vbl_z;
+always @(posedge clk_sys) vbl_z <= game_reset ? 1'b0 : vbl;
+
+wire turbo_a, turbo_b;
+truxton_turbo u_turbo_a(
+    .clk        ( clk_sys    ),
+    .rst        ( game_reset ),
+    .frame_tick ( frame_tick ),
+    .held       ( turbo_en & joy0[4] & ~osd_shown ),
+    .active     ( turbo_a    )
+);
+truxton_turbo u_turbo_b(
+    .clk        ( clk_sys    ),
+    .rst        ( game_reset ),
+    .frame_tick ( frame_tick ),
+    .held       ( turbo_en & joy1[4] & ~osd_shown ),
+    .active     ( turbo_b    )
+);
+wire [15:0] joy0_core = turbo_en ?
+    { joy0[15:5], joy0[4] & turbo_a, joy0[3:0] } : joy0;
+wire [15:0] joy1_core = turbo_en ?
+    { joy1[15:5], joy1[4] & turbo_b, joy1[3:0] } : joy1;
+
 toaplan_v1 u_core(
     .clk_sys        ( clk_sys        ),
     .reset          ( game_reset     ),
@@ -403,8 +437,8 @@ toaplan_v1 u_core(
     .ioctl_addr     ( core_ioctl_addr ),
     .ioctl_dout     ( core_ioctl_dout ),
     .ioctl_index    ( core_ioctl_index ),
-    .joy0           ( joy0           ),
-    .joy1           ( joy1           ),
+    .joy0           ( joy0_core      ),
+    .joy1           ( joy1_core      ),
     .sw0            ( sw0            ),
     .sw1            ( sw1            ),
     .sw2            ( sw2            ),
