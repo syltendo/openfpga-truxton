@@ -79,7 +79,15 @@ def interact_preset():
         dip("Cabinet", 8, 0x1, [("Cocktail", 0), ("Upright", 1)], 1),
         check("Flip Screen", 9, 1, 2, False),
         check("Service Mode", 10, 2, 4, False),
-        dip("Region", 11, 0x70000,
+        # DSWB bit 6 (overall bit 14): DIP-switch display. Must be
+        # covered by a real variable -- PocketOS composes the DIP word
+        # from all ones, so an uncovered bit stays 1 and the game
+        # boots into the frozen DIP display screen (hardware,
+        # 2026-12-24). Default off.
+        check("DIP Display", 12, 14, 1 << 14, False),
+        # Region mask covers the whole TJUMP byte so the unused
+        # jumper bits 19-23 are forced to 0 instead of leaking 1.
+        dip("Region", 11, 0xFF0000,
             [("Japan", 0x00000), ("USA (Romstar)", 0x10000),
              ("Europe", 0x20000), ("Europe", 0x30000),
              ("USA", 0x40000), ("USA", 0x50000),
@@ -116,6 +124,7 @@ MRA = """<misterromdescription>
         <dip name="Difficulty" bits="8,9" ids="Normal,Easy,Hard,Very Hard"/>
         <dip name="Bonus Life" bits="10,11" ids="70k 270k 200k+,50k 200k 150k+,100k Only,None"/>
         <dip name="Lives" bits="12,13" ids="3,5,4,2"/>
+        <dip name="DIP Display" bits="14" ids="Off,On"/>
         <dip name="Allow Continue" bits="15" ids="Yes,No"/>
         <dip name="Region" bits="16,17,18" ids="Japan,USA (Romstar),Europe,Europe,USA,USA,Europe,Europe"/>
     </switches>
