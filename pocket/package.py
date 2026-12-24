@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+"""Assemble a Truxton Pocket prototype package (no ROMs).
+
+Usage:
+    package.py --rbf pocket.rbf --icon icon.bin --out truxton-pocket-prototype.zip
+
+The bitstream comes from CI (syn/output_files/pocket.rbf). The icon is
+Syl's signature icon.bin, shared by his other cores. The assembled
+truxton.rom (2,113,536 bytes, built from the user's own truxton.zip
+with the bundled MRA) belongs in Assets/truxton/common/ on the card;
+it is never shipped in this zip.
+"""
+import argparse
+import json
+import sys
+import zipfile
+
+PLATFORM = "truxton"
+CORE = "syltendo.truxton"
+INSTANCE = "Truxton - Tatsujin"
+VERSION = "0.1.0"
+DATE = "2026-12-24"
+
+
+def dumps(obj):
+    return json.dumps(obj, separators=(",", ":"))
+
+
+def dip(name, var_id, mask, options, default):
+    return {
+        "name": name, "id": var_id, "type": "list", "enabled": True,
+        "persist": True, "address": "0xfa000000",
+        "mask": hex((~mask) & 0xFFFFFFFF),
+        "defaultval": default, "value": 0,
+        "options": [{"name": n, "value": hex(v)} for n, v in options],
+    }
+
+
+def check(name, var_id, bit, value_on, default_on):
+    return {
+        "name": name, "id": var_id, "type": "check", "enabled": True,
+        "persist": True, "address": "0xfa000000",
+        "mask": hex((~(1 << bit)) & 0xFFFFFFFF),
+        "defaultval": 1 if default_on else 0,
+        "value": value_on, "valueoff": 0 if value_on else (1 << bit),
+    }
+
+
+def interact_preset():
+    # DIP layout: DSWA bits 0-7, DSWB bits 8-15, TJUMP bits 16-23.
+    # Values and defaults follow MAME's truxton definitions, with the
+    # upstream MRA defaults (DSWA=01, DSWB=00, TJUMP=00 = Japan).
+    variables = [
+        {"name": "Rotate screen", "id": 0, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfb000000",
+         "mask": hex((~4) & 0xFFFFFFFF), "defaultval": 4, "value": 4,
+         "valueoff": 0},
+        dip("Coin A", 1, 0x30, [("1 Coin/1 Credit", 0x00),
+                                ("1 Coin/2 Credits", 0x10),
+                                ("2 Coins/1 Credit", 0x20),
+                                ("2 Coins/3 Credits", 0x30)], 0),
+        dip("Coin B", 2, 0xC0, [("1 Coin/1 Credit", 0x00),
+                                ("1 Coin/2 Credits", 0x40),
+                                ("2 Coins/1 Credit", 0x80),
+                                ("2 Coins/3 Credits", 0xC0)], 0),
+        dip("Difficulty", 3, 0x300, [("Normal", 0x000), ("Easy", 0x100),
+                                     ("Hard", 0x200),
+                                     ("Very Hard", 0x300)], 0),
+        dip("Bonus Life", 4, 0xC00,
+            [("70k 270k 200k+", 0x000), ("50k 200k 150k+", 0x400),
+             ("100k Only", 0x800), ("None", 0xC00)], 0),
+        dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
+                                 ("4", 0x2000), ("2", 0x3000)], 0),
+        check("Allow Continue", 6, 15, 0, True),
+        check("Demo Sounds", 7, 3, 0, True),
+        dip("Cabinet", 8, 0x1, [("Cocktail", 0), ("Upright", 1)], 1),
+        check("Flip Screen", 9, 1, 2, False),
+        check("Service Mode", 10, 2, 4, False),
+        dip("Region", 11, 0x70000,
+            [("Japan", 0x00000), ("USA (Romstar)", 0x10000),
+             ("Europe", 0x20000), ("Europe", 0x30000),
+             ("USA", 0x40000), ("USA", 0x50000),
+             ("Europe", 0x60000), ("Europe", 0x70000)], 0),
+        # Seed for bits no variable covers (PocketOS composes the DIP
+        # word starting from all ones otherwise).
+        {"name": "Default", "id": 1015, "type": "number_u32",
+         "enabled": False, "persist": False, "address": "0xfa000000",
+         "writeonly": True, "defaultval": 0xFF000001},
+    ]
+    return {"interact": {"magic": "APF_VER_1", "variables": variables,
+                         "messages": None}}
+
+
+MRA = """<misterromdescription>
+    <name>Truxton / Tatsujin</name>
+    <setname>truxton</setname>
+    <rbf>truxton</rbf>
+    <mameversion>0254</mameversion>
+    <year>1988</year>
+    <manufacturer>Toaplan / Taito Corporation</manufacturer>
+    <players>2</players>
+    <joystick>8-way</joystick>
+    <rotation>Vertical (CW)</rotation>
+    <region>Japan</region>
+
+    <switches default="01,00,00,00,00,00,00,00">
+        <dip name="Cabinet" bits="0" ids="Cocktail,Upright"/>
+        <dip name="Flip Screen" bits="1" ids="Off,On"/>
+        <dip name="Service Mode" bits="2" ids="Off,On"/>
+        <dip name="Demo Sounds" bits="3" ids="On,Off"/>
+        <dip name="Coin A" bits="4,5" ids="1/1,1/2,2/1,2/3"/>
+        <dip name="Coin B" bits="6,7" ids="1/1,1/2,2/1,2/3"/>
+        <dip name="Difficulty" bits="8,9" ids="Normal,Easy,Hard,Very Hard"/>
+        <dip name="Bonus Life" bits="10,11" ids="70k 270k 200k+,50k 200k 150k+,100k Only,None"/>
+        <dip name="Lives" bits="12,13" ids="3,5,4,2"/>
+        <dip name="Allow Continue" bits="15" ids="Yes,No"/>
+        <dip name="Region" bits="16,17,18" ids="Japan,USA (Romstar),Europe,Europe,USA,USA,Europe,Europe"/>
+    </switches>
+
+    <buttons names="Shot,Bomb,-,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
+
+    <rom index="1">
+        <part>04</part>
+    </rom>
+
+    <rom index="0" zip="truxton.zip" md5="None">
+        <!-- maincpu - starts at 0x0 -->
+        <interleave output="16">
+            <part name="b65_11.7k" crc="1a62379a" map="01"/>
+            <part name="b65_10.7l" crc="aff5195d" map="10"/>
+        </interleave>
+        <part repeat="0x40000"> FF</part>
+
+        <!-- gfx1 - starts at 0x80000 -->
+        <interleave output="32">
+            <part name="b65_08.13e" crc="d2315b37" map="0001"/>
+            <part name="b65_07.11e" crc="fb83252a" map="0010"/>
+            <part name="b65_06.10e" crc="36cedcbe" map="0100"/>
+            <part name="b65_05.8e" crc="81cd95f1" map="1000"/>
+        </interleave>
+        <part repeat="0x80000"> FF</part>
+
+        <!-- gfx2 - starts at 0x180000 -->
+        <interleave output="32">
+            <part name="b65_04.20c" crc="8c6ff461" map="0001"/>
+            <part name="b65_03.20b" crc="58b1350b" map="0010"/>
+            <part name="b65_02.20ab" crc="1dd55161" map="0100"/>
+            <part name="b65_01.20a" crc="e974937f" map="1000"/>
+        </interleave>
+
+        <!-- audiocpu - starts at 0x200000 -->
+        <part name="b65_09.2f" crc="1bdd4ddc"/>
+
+        <!-- Total 0x204000 bytes -->
+    </rom>
+</misterromdescription>
+"""
+
+VIDEO = {
+    "video": {
+        "magic": "APF_VER_1",
+        "scaler_modes": [
+            {"width": w, "height": h, "aspect_w": 4, "aspect_h": 3,
+             "rotation": r, "mirror": 0}
+            for (w, h, r) in [(320, 240, 0), (320, 240, 270),
+                              (320, 240, 90), (304, 240, 0),
+                              (320, 224, 270), (320, 224, 90),
+                              (288, 240, 0), (320, 208, 270)]
+        ],
+        "display_modes": [{"id": i} for i in
+                          ("0x10", "0x20", "0x30", "0x40", "0xE0", "0xE1")],
+    }
+}
+
+INPUT = {
+    "input": {
+        "magic": "APF_VER_1",
+        "controllers": [{
+            "type": "default",
+            "mappings": [
+                {"id": 0, "name": "Shot", "key": "pad_btn_b"},
+                {"id": 1, "name": "Bomb", "key": "pad_btn_a"},
+                {"id": 2, "name": "Coin", "key": "pad_btn_select"},
+                {"id": 3, "name": "Start", "key": "pad_btn_start"},
+            ],
+        }],
+    }
+}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--rbf", required=True)
+    ap.add_argument("--icon", required=True)
+    ap.add_argument("--out", required=True)
+    args = ap.parse_args()
+
+    with open(args.rbf, "rb") as f:
+        rbf = f.read()
+    with open(args.icon, "rb") as f:
+        icon = f.read()
+    if len(icon) != 2592:
+        sys.exit(f"icon.bin must be 2592 bytes, got {len(icon)}")
+    bitstream_name = "truxton.rbf_r"
+    assert len(bitstream_name) <= 15
+
+    core_json = {"core": {
+        "magic": "APF_VER_1",
+        "metadata": {
+            "platform_ids": [PLATFORM], "shortname": "truxton",
+            "description": "Truxton / Tatsujin (Toaplan V1, 1988) for "
+                           "the Analogue Pocket, a Pocket port of Erin "
+                           "Olafson's (va7deo) MiSTer core, built on "
+                           "Jotego's jtframe framework. Prototype, not "
+                           "yet hardware tested.",
+            "author": "syltendo",
+            "url": "https://github.com/syltendo/openfpga-truxton",
+            "version": VERSION, "date_release": DATE,
+        },
+        "framework": {
+            "target_product": "Analogue Pocket", "version_required": "1.1",
+            "sleep_supported": False,
+            "dock": {"supported": True, "analog_output": False},
+            "hardware": {"link_port": False, "cartridge_adapter": 0},
+        },
+        "cores": [{"name": "truxton", "id": 0,
+                   "filename": bitstream_name}],
+    }}
+    data_json = {"data": {"magic": "APF_VER_1", "data_slots": [
+        {"name": "Game", "id": 0, "required": True,
+         "parameters": "0x113", "extensions": ["json"], "address": "",
+         "nonvolatile": False},
+        {"name": "Load Game", "id": 1, "required": True,
+         "parameters": "0x108", "extensions": ["rom"],
+         "address": "0x00000000", "nonvolatile": False},
+        {"name": "CRT config", "id": 18, "required": False,
+         "parameters": "0x1000000", "filename": "crtcfg.bin",
+         "extensions": ["bin"], "address": "0x00000000",
+         "nonvolatile": False},
+    ]}}
+    instance = {"instance": {
+        "magic": "APF_VER_1",
+        "variant_select": {"id": 0, "select": False},
+        "data_path": "",
+        "data_slots": [{"id": 1, "filename": "truxton.rom"}],
+        "memory_writes": [
+            # MOD: vertical screen, unity game volume
+            {"address": "0xf9000000", "data": "0x8001"},
+            # Button map: Shot on B, Bomb on A
+            {"address": "0xfc000000", "data": "0xFFFF01"},
+        ],
+    }}
+    platform_json = {"platform": {"category": "Arcade",
+                                  "name": "Truxton", "year": 1988,
+                                  "manufacturer": "Toaplan"}}
+    empty_interact = {"interact": {"magic": "APF_VER_1",
+                                   "variables": [], "messages": None}}
+    variants = {"variants": {"magic": "APF_VER_1", "variant_list": []}}
+    audio = {"audio": {"magic": "APF_VER_1"}}
+    readme_common = (
+        "Place truxton.rom in this folder (Assets/truxton/common/).\n"
+        "Build it from your own truxton.zip with the MRA next to the\n"
+        "instance JSON. Expected size: 2,113,536 bytes (0x204000).\n"
+        "No ROM is included in this package.\n")
+    license_text = (
+        "Truxton / Tatsujin Pocket core -- prototype.\n\n"
+        "Based on Erin Olafson's (va7deo) MiSTer Toaplan V1 core\n"
+        "(zerowing), GPLv3; this project inherits the same license.\n"
+        "The OPL2 implementation is LGPLv3+, T80 is BSD-like, and the\n"
+        "Pocket framework is Jotego's jtframe (GPLv3). See the source\n"
+        "headers in https://github.com/syltendo/openfpga-truxton\n")
+
+    files = {
+        f"Assets/{PLATFORM}/common/README": readme_common.encode(),
+        f"Assets/{PLATFORM}/{CORE}/{INSTANCE}.json":
+            dumps(instance).encode(),
+        f"Assets/{PLATFORM}/{CORE}/{INSTANCE}.mra": MRA.encode(),
+        f"Cores/{CORE}/LICENSE": license_text.encode(),
+        f"Cores/{CORE}/audio.json": dumps(audio).encode(),
+        f"Cores/{CORE}/{bitstream_name}": rbf,
+        f"Cores/{CORE}/core.json": dumps(core_json).encode(),
+        f"Cores/{CORE}/data.json": dumps(data_json).encode(),
+        f"Cores/{CORE}/icon.bin": icon,
+        f"Cores/{CORE}/input.json": dumps(INPUT).encode(),
+        f"Cores/{CORE}/interact.json": dumps(empty_interact).encode(),
+        f"Cores/{CORE}/variants.json": dumps(variants).encode(),
+        f"Cores/{CORE}/video.json": dumps(VIDEO).encode(),
+        f"Platforms/{PLATFORM}.json": dumps(platform_json).encode(),
+        f"Presets/{CORE}/Input/{PLATFORM}/{CORE}/{INSTANCE}.json":
+            dumps(INPUT).encode(),
+        f"Presets/{CORE}/Interact/{PLATFORM}/{CORE}/{INSTANCE}.json":
+            dumps(interact_preset()).encode(),
+    }
+    for name, blob in files.items():
+        if name.endswith(".rom"):
+            sys.exit(f"refusing to ship ROM: {name}")
+        if name.endswith(".json"):
+            json.loads(blob)  # validate
+    preset = files[f"Presets/{CORE}/Interact/{PLATFORM}/{CORE}/"
+                   f"{INSTANCE}.json"]
+    if len(preset) > 6000:
+        sys.exit(f"interact preset too large: {len(preset)} bytes")
+
+    with zipfile.ZipFile(args.out, "w", zipfile.ZIP_DEFLATED) as z:
+        for name in sorted(files):
+            z.writestr(name, files[name])
+    print(f"{args.out}: {len(files)} files, zero ROMs, "
+          f"interact preset {len(preset)} bytes, "
+          f"bitstream {len(rbf)} bytes")
+
+
+if __name__ == "__main__":
+    main()
