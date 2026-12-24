@@ -433,6 +433,11 @@ toaplan_v1 u_core(
     .clk_sys        ( clk_sys        ),
     .reset          ( game_reset     ),
     .pause_request  ( osd_shown      ),
+    // Truxton Start Stage / Start Loop: free status bits 16:14
+    // (stage-1) and 18:17 (loop-1), non-persistent menu lists, so
+    // changing them does not reset the core (like Turbo Shot).
+    .start_stage    ( status[16:14]  ),
+    .start_loop     ( status[18:17]  ),
     .ioctl_download ( core_ioctl_download ),
     .ioctl_wr       ( core_ioctl_wr  ),
     .ioctl_addr     ( core_ioctl_addr ),

@@ -53,6 +53,25 @@ def check(name, var_id, bit, value_on, default_on):
     }
 
 
+def status_list(name, var_id, shift, options):
+    """Non-persistent list on free status-word bits (0xfb000000).
+
+    Like Turbo Shot, changing it does not reset the core; like
+    Salamander's Start Stage/Loop it resets to the first option
+    at every launch (persist False).
+    """
+    mask = ((1 << 3) - 1) << shift if len(options) > 4 else \
+        ((1 << 2) - 1) << shift
+    return {
+        "name": name, "id": var_id, "type": "list", "enabled": True,
+        "persist": False, "address": "0xfb000000",
+        "mask": hex((~mask) & 0xFFFFFFFF),
+        "defaultval": 0, "value": 0,
+        "options": [{"name": n, "value": hex(i << shift)}
+                    for i, n in enumerate(options)],
+    }
+
+
 def validate_interact_preset(preset, expected_order, composed,
                              rotate_default=4):
     """Guard Syl's standing settings rules before packaging.
@@ -114,6 +133,30 @@ def validate_interact_preset(preset, expected_order, composed,
             or not turbo["persist"]):
         sys.exit("Turbo Shot must be a persistent status-bit-13 "
                  "check, Off by default")
+    # Truxton Start Stage / Start Loop (Syl, 2026-12-25): status
+    # bits 16:14 / 18:17, non-persistent, Stage 1 / Loop 1 by
+    # default. Only Truxton carries them for now.
+    if "Start Stage" in by_name:
+        stage = by_name["Start Stage"]
+        loop = by_name["Start Loop"]
+        if (stage["address"] != "0xfb000000" or stage["persist"]
+                or stage["defaultval"] != 0
+                or [o["name"] for o in stage["options"]] !=
+                ["1", "2", "3", "4", "5"]
+                or [int(o["value"], 16) for o in stage["options"]] !=
+                [i << 14 for i in range(5)]):
+            sys.exit("Start Stage must be a non-persistent status "
+                     "bits 16:14 list 1-5, default 1")
+        if (loop["address"] != "0xfb000000" or loop["persist"]
+                or loop["defaultval"] != 0
+                or [o["name"] for o in loop["options"]] !=
+                ["1", "2", "3"]
+                or [int(o["value"], 16) for o in loop["options"]] !=
+                [i << 17 for i in range(3)]):
+            sys.exit("Start Loop must be a non-persistent status "
+                     "bits 18:17 list 1-3, default 1")
+        if len(variables) > 16:
+            sys.exit("APF interact limit is 16 settings")
     covered = 0
     word = 0xFFFFFFFF  # PocketOS composition starts from all ones
     for var in variables:
@@ -165,6 +208,15 @@ def truxton_preset():
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
          "value": 1 << 13, "value_off": 0},
+        # Start Stage / Start Loop (Syl, 2026-12-25): free status
+        # bits, non-persistent like Salamander's, right after Turbo
+        # Shot. Stage starts one area before the stage-music area
+        # so the natural increment sets music/rank/scroll; Loop 2+
+        # also restores the capped rank. Attract and continue are
+        # untouched (see toaplan_v1.sv substitution block). This
+        # brings Truxton to the APF maximum of 16 settings.
+        status_list("Start Stage", 14, 14, ["1", "2", "3", "4", "5"]),
+        status_list("Start Loop", 15, 17, ["1", "2", "3"]),
         dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
                                  ("4", 0x2000), ("2", 0x3000)], 0),
         dip("Bonus Life", 4, 0xC00,
@@ -208,7 +260,8 @@ def truxton_preset():
                            "messages": None}}
     validate_interact_preset(
         preset,
-        ["Coin A", "Coin B", "Difficulty", "Turbo Shot", "Lives",
+        ["Coin A", "Coin B", "Difficulty", "Turbo Shot",
+         "Start Stage", "Start Loop", "Lives",
          "Bonus Life", "Allow Continue", "Demo Sounds", "Region",
          "Cabinet", "Flip Screen", "Rotate screen", "Service Mode",
          "DIP Display"],

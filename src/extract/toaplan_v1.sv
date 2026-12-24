@@ -36,6 +36,13 @@ module toaplan_v1
     input  wire        clk_sys,
     input  wire        reset,
     input  wire        pause_request, // Pocket menu open: freeze CPUs
+    // Truxton Start Stage / Start Loop (Syl, 2026-12-25): stage
+    // 0-4 = Stage 1-5, loop 0-2 = Loop 1-3, from free status bits
+    // so changing them does not reset the core. Only pcb 4 uses
+    // them; other games tie them to 0. See the substitution block
+    // at the main RAM below.
+    input  wire [2:0]  start_stage,
+    input  wire [1:0]  start_loop,
 
     // Download interface (regenerated ioctl, byte-wide)
     input  wire        ioctl_download,
@@ -1508,13 +1515,88 @@ dual_port_ram #(.LEN(1024), .DATA_WIDTH(8)) sprite_palram_h (
 );
 
 
+// ------------------------------------------------------------------
+// Truxton Start Stage / Start Loop (Syl, 2026-12-25).
+//
+// Program facts (disassembly of Syl's truxton.rom, 2026-12-25):
+//  - 0x081d1c = current area (1-99, wraps to 1), 0x081d1a = saved
+//    checkpoint area, 0x081d1e = loop count (0 = first loop),
+//    0x081d22 / 0x081d64 = rank P1/P2 (capped 0x18).
+//  - Stage music starts at areas 2/20/42/61/80 (table at ROM
+//    0x1e6a, music in bits 2:0; boss music 6 at 16/38/57/76/99),
+//    so Stage 2-5 start one area earlier (19/41/60/79): the
+//    natural area increment then triggers stage music, rank and
+//    scroll setup exactly as in a played-through game. Stage 1
+//    keeps the original 0.
+//  - New game (start pressed, ROM 0x0f5a) sets state 0x081cfe=5
+//    then clr.l 0x081d1a, clearing checkpoint+area. That zero
+//    word write to 0x081d1c, armed by the state write, is the
+//    substitution point. Attract demo writes a nonzero demo area
+//    (38/16/25) and never arms, so attract stays original;
+//    continue restores the saved area and never clears it, so
+//    continue is untouched.
+//  - The loop word is not cleared by the new-game handler (only
+//    by the title struct clear), so loop and, for Loop 2+, the
+//    capped rank a played-through game would carry are written
+//    through RAM port B a few cycles after the area substitution,
+//    while the CPU is still in the start handler.
+// ------------------------------------------------------------------
+wire truxton_stage_en = (pcb == pcb_truxton) &&
+                        (start_stage != 3'd0 || start_loop != 2'd0);
+wire [15:0] start_area = (start_stage == 3'd1) ? 16'd19 :
+                         (start_stage == 3'd2) ? 16'd41 :
+                         (start_stage == 3'd3) ? 16'd60 :
+                         (start_stage == 3'd4) ? 16'd79 : 16'd0;
+wire ram_word_wr = ram_cs & !cpu_rw & !cpu_lds_n & !cpu_uds_n;
+reg  stage_arm;
+reg  [2:0] stage_bseq;   // port-B write sequencer, 0 = idle
+always @(posedge clk_sys) begin
+    if (reset) begin
+        stage_arm  <= 1'b0;
+        stage_bseq <= 3'd0;
+    end else begin
+        if (clk_10M && ram_word_wr && cpu_a[23:1] == 23'h040e7f)
+            // Arm on entering the in-game state; any other state
+            // (title, game over, demo transitions) disarms, so a
+            // later title struct clear cannot substitute.
+            stage_arm <= truxton_stage_en && cpu_dout == 16'd5;
+        else if (clk_10M && ram_word_wr &&
+                 cpu_a[23:1] == 23'h040e8e && cpu_dout != 16'd0)
+            stage_arm <= 1'b0;   // demo/checkpoint area write
+        else if (clk_10M && ram_word_wr &&
+                 cpu_a[23:1] == 23'h040e8e && cpu_dout == 16'd0 &&
+                 stage_arm) begin
+            stage_arm  <= 1'b0;
+            stage_bseq <= 3'd1;
+        end else if (stage_bseq != 3'd0)
+            stage_bseq <= (stage_bseq == 3'd4) ? 3'd0 :
+                          stage_bseq + 3'd1;
+    end
+end
+wire stage_subst = stage_arm && ram_word_wr &&
+                   cpu_a[23:1] == 23'h040e8e && cpu_dout == 16'd0;
+wire [15:0] ram_data_in = stage_subst ? start_area : cpu_dout;
+// Port B: 1 = loop word, 2 = rank P1, 3 = rank P2 (Loop 2+ only)
+wire        stage_b_wr = (stage_bseq == 3'd1) ||
+                         ((stage_bseq == 3'd2 || stage_bseq == 3'd3) &&
+                          start_loop != 2'd0);
+wire [13:0] stage_b_addr = (stage_bseq == 3'd1) ? 14'h0e8f :
+                           (stage_bseq == 3'd2) ? 14'h0e91 : 14'h0eb2;
+wire [15:0] stage_b_data = (stage_bseq == 3'd1) ?
+                           {14'd0, start_loop} : 16'h0018;
+
 // main 68k ram low
 dual_port_ram #(.LEN(16384), .DATA_WIDTH(8))    ram16kx8_L (
     .clock_a ( clk_10M ),
     .address_a ( cpu_a[14:1] ),
     .wren_a ( !cpu_rw & ram_cs & !cpu_lds_n ),
-    .data_a ( cpu_dout[7:0] ),
-    .q_a (  ram_dout[7:0] )
+    .data_a ( ram_data_in[7:0] ),
+    .q_a (  ram_dout[7:0] ),
+    .clock_b ( clk_sys ),
+    .address_b ( stage_b_addr ),
+    .wren_b ( stage_b_wr ),
+    .data_b ( stage_b_data[7:0] ),
+    .q_b ( )
     );
 
 // main 68k ram high
@@ -1522,8 +1604,13 @@ dual_port_ram #(.LEN(16384), .DATA_WIDTH(8))     ram16kx8_H (
     .clock_a ( clk_10M ),
     .address_a ( cpu_a[14:1] ),
     .wren_a ( !cpu_rw & ram_cs & !cpu_uds_n ),
-    .data_a ( cpu_dout[15:8] ),
-    .q_a (  ram_dout[15:8] )
+    .data_a ( ram_data_in[15:8] ),
+    .q_a (  ram_dout[15:8] ),
+    .clock_b ( clk_sys ),
+    .address_b ( stage_b_addr ),
+    .wren_b ( stage_b_wr ),
+    .data_b ( stage_b_data[15:8] ),
+    .q_b ( )
 );
 
 
