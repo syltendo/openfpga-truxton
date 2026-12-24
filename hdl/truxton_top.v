@@ -365,6 +365,7 @@ truxton_adapter u_adapter(
     .base_rst_req     ( base_rst_req     ),
     .dipsw            ( dipsw            ),
     .status           ( status           ),
+    .core_mod         ( core_mod         ),
     .joystick1        ( joystick1        ),
     .joystick2        ( joystick2        ),
     .but_start        ( but_start        ),

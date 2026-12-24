@@ -1,26 +1,28 @@
 #!/usr/bin/env python3
-"""Assemble a Truxton Pocket prototype package (no ROMs).
+"""Assemble a Toaplan V1 Pocket prototype package (no ROMs).
 
 Usage:
-    package.py --rbf pocket.rbf --icon icon.bin --out truxton-pocket-prototype.zip
+    package.py --rbf pocket.rbf --icon icon.bin --out toaplan1-pocket-prototype.zip
 
 The bitstream comes from CI (syn/output_files/pocket.rbf). APF wants
 an RBF_R: the same bitstream with the bits of every byte reversed --
 a plain rename of the Quartus .rbf gives "Error in framework - RS:
 BRIDGE not responding" on hardware (2026-12-24). The icon is
-Syl's signature icon.bin, shared by his other cores. The assembled
-truxton.rom (2,113,536 bytes, built from the user's own truxton.zip
-with the bundled MRA) belongs in Assets/truxton/common/ on the card;
-it is never shipped in this zip.
+Syl's signature icon.bin, shared by his other cores. One core,
+several games (Syl, 2026-12-24: core renamed Toaplan V1, platform
+toaplan1, folder syltendo.Toaplan V1): each instance JSON carries
+its game id in MOD bits 6:4 (see truxton_adapter.v). Assembled
+ROMs (truxton.rom 2,113,536 bytes, outzone.rom 2,129,920 bytes,
+built from the user's own zips with the bundled MRAs) belong in
+Assets/toaplan1/common/ on the card; never shipped in this zip.
 """
 import argparse
 import json
 import sys
 import zipfile
 
-PLATFORM = "truxton"
-CORE = "syltendo.truxton"
-INSTANCE = "Truxton - Tatsujin"
+PLATFORM = "toaplan1"
+CORE = "syltendo.Toaplan V1"
 VERSION = "0.1.0"
 DATE = "2026-12-24"
 
@@ -49,7 +51,7 @@ def check(name, var_id, bit, value_on, default_on):
     }
 
 
-def validate_interact_preset(preset):
+def validate_interact_preset(preset, expected_order, composed):
     """Guard Syl's standing settings rules before packaging.
 
     No grey/disabled "Default" entry at the bottom of the settings
@@ -77,14 +79,9 @@ def validate_interact_preset(preset):
                          f"{names}")
     by_name = {var["name"]: var for var in variables}
     # Menu order Syl approved 2026-12-24: gameplay first, Region
-    # right after Demo Sounds, display group (Cabinet/Flip/Rotate)
-    # lower, Service Mode and DIP Display last. Variable ids are
-    # unchanged so saved settings survive the reorder.
-    expected_order = ["Coin A", "Coin B", "Difficulty", "Turbo Shot",
-                      "Lives", "Bonus Life", "Allow Continue",
-                      "Demo Sounds", "Region", "Cabinet",
-                      "Flip Screen", "Rotate screen", "Service Mode",
-                      "DIP Display"]
+    # right after Demo Sounds, display group lower, service
+    # entries last. Variable ids are unchanged per game so saved
+    # settings survive reorders and the Toaplan V1 rename.
     actual_order = [var["name"] for var in variables]
     if actual_order != expected_order:
         sys.exit(f"settings menu order must be {expected_order}, "
@@ -115,12 +112,12 @@ def validate_interact_preset(preset):
         word = (word & mask) | selected
     if covered & 0xFFFFFF != 0xFFFFFF:
         sys.exit(f"DIP bits 0-23 not fully covered: {covered:#010x}")
-    if word & 0xFFFFFF != 0x000001:
-        sys.exit(f"composed DIP defaults must be DSWA=01 DSWB=00 "
-                 f"TJUMP=00, got {word & 0xFFFFFF:#08x}")
+    if word & 0xFFFFFF != composed:
+        sys.exit(f"composed DIP defaults must be {composed:#08x}, "
+                 f"got {word & 0xFFFFFF:#08x}")
 
 
-def interact_preset():
+def truxton_preset():
     # DIP layout: DSWA bits 0-7, DSWB bits 8-15, TJUMP bits 16-23.
     # Values and defaults follow MAME's truxton definitions, with the
     # upstream MRA defaults (DSWA=01, DSWB=00, TJUMP=00 = Japan).
@@ -193,14 +190,85 @@ def interact_preset():
     ]
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
-    validate_interact_preset(preset)
+    validate_interact_preset(
+        preset,
+        ["Coin A", "Coin B", "Difficulty", "Turbo Shot", "Lives",
+         "Bonus Life", "Allow Continue", "Demo Sounds", "Region",
+         "Cabinet", "Flip Screen", "Rotate screen", "Service Mode",
+         "DIP Display"],
+        0x000001)  # DSWA=01 DSWB=00 TJUMP=00 (Japan)
+    return preset
+
+
+def outzone_preset():
+    # DIP layout same bytes as Truxton (DSWA/DSWB/TJUMP), values
+    # and defaults from MAME's outzone definitions and the upstream
+    # MRA (defaults 00,00,00 = Japan). Differences: no Cabinet
+    # (DSWA bit 0 unused), no Allow Continue / DIP Display (DSWB
+    # bit 14 is Invulnerability, bit 15 unused), Region is a 4-bit
+    # jumper with nine distinct regions (Japan repeats at 9-15,
+    # offered once). The unused bits 0 and 15 are covered by the
+    # Service Mode variable's mask so they cannot leak 1 from
+    # PocketOS all-ones composition; no grey Default entry.
+    # Menu order mirrors Truxton's approved order.
+    variables = [
+        dip("Coin A", 1, 0x30, [("1 Coin/1 Credit", 0x00),
+                                ("1 Coin/2 Credits", 0x10),
+                                ("2 Coins/1 Credit", 0x20),
+                                ("2 Coins/3 Credits", 0x30)], 0),
+        dip("Coin B", 2, 0xC0, [("1 Coin/1 Credit", 0x00),
+                                ("1 Coin/2 Credits", 0x40),
+                                ("2 Coins/1 Credit", 0x80),
+                                ("2 Coins/3 Credits", 0xC0)], 0),
+        dip("Difficulty", 3, 0x300, [("Normal", 0x000), ("Easy", 0x100),
+                                     ("Hard", 0x200),
+                                     ("Very Hard", 0x300)], 0),
+        {"name": "Turbo Shot", "id": 13, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfb000000",
+         "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
+         "value": 1 << 13, "valueoff": 0},
+        dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
+                                 ("2", 0x2000), ("1", 0x3000)], 0),
+        dip("Bonus Life", 4, 0xC00,
+            [("Every 300k", 0x000), ("200k and 500k", 0x400),
+             ("300k Only", 0x800), ("None", 0xC00)], 0),
+        check("Invulnerability", 6, 14, 1 << 14, False),
+        check("Demo Sounds", 7, 3, 0, True),
+        # Region mask covers the whole TJUMP byte (unused jumper
+        # bits forced 0); nine distinct regions, Japan once.
+        dip("Region", 11, 0xFF0000,
+            [("Japan", 0x00000), ("USA", 0x10000),
+             ("Europe", 0x20000), ("Hong Kong", 0x30000),
+             ("Korea", 0x40000), ("Taiwan", 0x50000),
+             ("Taiwan (Spacy)", 0x60000), ("USA (Romstar)", 0x70000),
+             ("Hong Kong & China", 0x80000)], 0),
+        check("Flip Screen", 9, 1, 2, False),
+        {"name": "Rotate screen", "id": 0, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfb000000",
+         "mask": hex((~4) & 0xFFFFFFFF), "defaultval": 4, "value": 4,
+         "valueoff": 0},
+        # Service Mode (DSWA bit 2); mask also covers the unused
+        # DSWA bit 0 and DSWB bit 15, forced 0 in both states.
+        {"name": "Service Mode", "id": 10, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfa000000",
+         "mask": hex((~(0x8005)) & 0xFFFFFFFF), "defaultval": 0,
+         "value": 4, "valueoff": 0},
+    ]
+    preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
+                           "messages": None}}
+    validate_interact_preset(
+        preset,
+        ["Coin A", "Coin B", "Difficulty", "Turbo Shot", "Lives",
+         "Bonus Life", "Invulnerability", "Demo Sounds", "Region",
+         "Flip Screen", "Rotate screen", "Service Mode"],
+        0x000000)  # DSWA=00 DSWB=00 TJUMP=00 (Japan)
     return preset
 
 
 MRA = """<misterromdescription>
     <name>Truxton / Tatsujin</name>
     <setname>truxton</setname>
-    <rbf>truxton</rbf>
+    <rbf>toaplan1</rbf>
     <mameversion>0254</mameversion>
     <year>1988</year>
     <manufacturer>Toaplan / Taito Corporation</manufacturer>
@@ -263,6 +331,67 @@ MRA = """<misterromdescription>
 </misterromdescription>
 """
 
+MRA_OUTZONE = """<misterromdescription>
+    <name>Out Zone</name>
+    <setname>outzone</setname>
+    <rbf>toaplan1</rbf>
+    <mameversion>0254</mameversion>
+    <year>1990</year>
+    <manufacturer>Toaplan</manufacturer>
+    <players>2</players>
+    <joystick>8-way</joystick>
+    <rotation>Vertical (CW)</rotation>
+    <region>Japan</region>
+
+    <switches default="00,00,00,00,00,00,00,00">
+        <dip name="Flip Screen" bits="1" ids="Off,On"/>
+        <dip name="Service Mode" bits="2" ids="Off,On"/>
+        <dip name="Demo Sounds" bits="3" ids="On,Off"/>
+        <dip name="Coin A" bits="4,5" ids="1/1,1/2,2/1,2/3"/>
+        <dip name="Coin B" bits="6,7" ids="1/1,1/2,2/1,2/3"/>
+        <dip name="Difficulty" bits="8,9" ids="Normal,Easy,Hard,Very Hard"/>
+        <dip name="Bonus Life" bits="10,11" ids="Every 300k,200k and 500k,300k Only,None"/>
+        <dip name="Lives" bits="12,13" ids="3,5,2,1"/>
+        <dip name="Invulnerability" bits="14" ids="Off,On"/>
+        <dip name="Region" bits="16,17,18,19" ids="Japan,USA,Europe,Hong Kong,Korea,Taiwan,Taiwan (Spacy),USA (Romstar),Hong Kong and China,Japan,Japan,Japan,Japan,Japan,Japan,Japan"/>
+    </switches>
+
+    <buttons names="Shot,Bomb,-,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
+
+    <rom index="1">
+        <part>02</part>
+    </rom>
+
+    <rom index="0" zip="outzone.zip" md5="None">
+        <!-- maincpu - starts at 0x0 -->
+        <interleave output="16">
+            <part name="tp_018_08.bin" crc="127a38d7" map="01"/>
+            <part name="tp_018_07.bin" crc="9704db16" map="10"/>
+        </interleave>
+        <part repeat="0x40000"> FF</part>
+
+        <!-- gfx1 - starts at 0x80000 -->
+        <interleave output="32">
+            <part name="tp-018_rom5.bin" crc="c64ec7b6" map="0021"/>
+            <part name="tp-018_rom6.bin" crc="64b6c5ac" map="2100"/>
+        </interleave>
+
+        <!-- gfx2 - starts at 0x180000 -->
+        <interleave output="32">
+            <part name="tp-018_rom2.bin" crc="6bb72d16" map="0001"/>
+            <part name="tp-018_rom1.bin" crc="0934782d" map="0010"/>
+            <part name="tp-018_rom3.bin" crc="ec903c07" map="0100"/>
+            <part name="tp-018_rom4.bin" crc="50cbf1a8" map="1000"/>
+        </interleave>
+
+        <!-- audiocpu - starts at 0x200000 -->
+        <part name="tp_018_09.bin" crc="73d8e235"/>
+
+        <!-- Total 0x208000 bytes -->
+    </rom>
+</misterromdescription>
+"""
+
 VIDEO = {
     "video": {
         "magic": "APF_VER_1",
@@ -319,19 +448,20 @@ def main():
         icon = f.read()
     if len(icon) != 2592:
         sys.exit(f"icon.bin must be 2592 bytes, got {len(icon)}")
-    bitstream_name = "truxton.rbf_r"
+    bitstream_name = "toaplan1.rbf_r"
     assert len(bitstream_name) <= 15
 
     core_json = {"core": {
         "magic": "APF_VER_1",
         "metadata": {
-            "platform_ids": [PLATFORM], "shortname": "truxton",
-            "description": "Truxton / Tatsujin (Toaplan V1, 1988) for "
-                           "the Analogue Pocket, a Pocket port of Erin "
-                           "Olafson's (va7deo) MiSTer core, built on "
-                           "Jotego's jtframe framework. Prototype; "
-                           "pauses on a black screen while the Pocket "
-                           "menu is open.",
+            "platform_ids": [PLATFORM], "shortname": "Toaplan V1",
+            "description": "Toaplan V1 arcade games (Truxton / "
+                           "Tatsujin, Out Zone) for the Analogue "
+                           "Pocket, a Pocket port of Erin Olafson's "
+                           "(va7deo) MiSTer core, built on Jotego's "
+                           "jtframe framework. Prototype; pauses on "
+                           "a black screen while the Pocket menu is "
+                           "open.",
             "author": "syltendo",
             "url": "https://github.com/syltendo/openfpga-truxton",
             "version": VERSION, "date_release": DATE,
@@ -342,7 +472,7 @@ def main():
             "dock": {"supported": True, "analog_output": False},
             "hardware": {"link_port": False, "cartridge_adapter": 0},
         },
-        "cores": [{"name": "truxton", "id": 0,
+        "cores": [{"name": "Toaplan V1", "id": 0,
                    "filename": bitstream_name}],
     }}
     data_json = {"data": {"magic": "APF_VER_1", "data_slots": [
@@ -357,34 +487,48 @@ def main():
          "extensions": ["bin"], "address": "0x00000000",
          "nonvolatile": False},
     ]}}
-    instance = {"instance": {
-        "magic": "APF_VER_1",
-        "variant_select": {"id": 0, "select": False},
-        "data_path": "",
-        "data_slots": [{"id": 1, "filename": "truxton.rom"}],
-        "memory_writes": [
-            # MOD: vertical screen + dipflip_xor (bit 2, rotation
-            # sense: without it the upright image is upside down,
-            # hardware 2026-12-24), unity game volume
-            {"address": "0xf9000000", "data": "0x8005"},
-            # Button map: Shot on B, Bomb on A
-            {"address": "0xfc000000", "data": "0xFFFF01"},
-        ],
-    }}
+
+    def instance(rom, mod):
+        return {"instance": {
+            "magic": "APF_VER_1",
+            "variant_select": {"id": 0, "select": False},
+            "data_path": "",
+            "data_slots": [{"id": 1, "filename": rom}],
+            "memory_writes": [
+                # MOD: vertical screen (bit 0) + dipflip_xor
+                # (bit 2, rotation sense: without it the upright
+                # image is upside down, hardware 2026-12-24) +
+                # game id in bits 6:4 (see truxton_adapter.v),
+                # unity game volume in bits 15:8.
+                {"address": "0xf9000000", "data": mod},
+                # Button map: Shot on B, Bomb on A
+                {"address": "0xfc000000", "data": "0xFFFF01"},
+            ],
+        }}
+
+    # name, rom, MOD (pcb id in bits 6:4), MRA, preset builder
+    games = [
+        ("Truxton - Tatsujin", "truxton.rom", "0x8045", MRA,
+         truxton_preset),
+        ("Out Zone", "outzone.rom", "0x8025", MRA_OUTZONE,
+         outzone_preset),
+    ]
     platform_json = {"platform": {"category": "Arcade",
-                                  "name": "Truxton", "year": 1988,
+                                  "name": "Toaplan V1", "year": 1988,
                                   "manufacturer": "Toaplan"}}
     empty_interact = {"interact": {"magic": "APF_VER_1",
                                    "variables": [], "messages": None}}
     variants = {"variants": {"magic": "APF_VER_1", "variant_list": []}}
     audio = {"audio": {"magic": "APF_VER_1"}}
     readme_common = (
-        "Place truxton.rom in this folder (Assets/truxton/common/).\n"
-        "Build it from your own truxton.zip with the MRA next to the\n"
-        "instance JSON. Expected size: 2,113,536 bytes (0x204000).\n"
+        "Place the game ROMs in this folder "
+        "(Assets/toaplan1/common/).\n"
+        "Build them from your own zips with the MRAs next to the\n"
+        "instance JSONs: truxton.rom 2,113,536 bytes (0x204000),\n"
+        "outzone.rom 2,129,920 bytes (0x208000).\n"
         "No ROM is included in this package.\n")
     license_text = (
-        "Truxton / Tatsujin Pocket core -- prototype.\n\n"
+        "Toaplan V1 Pocket core -- prototype.\n\n"
         "Based on Erin Olafson's (va7deo) MiSTer Toaplan V1 core\n"
         "(zerowing), GPLv3; this project inherits the same license.\n"
         "The OPL2 implementation is LGPLv3+, T80 is BSD-like, and the\n"
@@ -393,9 +537,6 @@ def main():
 
     files = {
         f"Assets/{PLATFORM}/common/README": readme_common.encode(),
-        f"Assets/{PLATFORM}/{CORE}/{INSTANCE}.json":
-            dumps(instance).encode(),
-        f"Assets/{PLATFORM}/{CORE}/{INSTANCE}.mra": MRA.encode(),
         f"Cores/{CORE}/LICENSE": license_text.encode(),
         f"Cores/{CORE}/audio.json": dumps(audio).encode(),
         f"Cores/{CORE}/{bitstream_name}": rbf,
@@ -407,26 +548,33 @@ def main():
         f"Cores/{CORE}/variants.json": dumps(variants).encode(),
         f"Cores/{CORE}/video.json": dumps(VIDEO).encode(),
         f"Platforms/{PLATFORM}.json": dumps(platform_json).encode(),
-        f"Presets/{CORE}/Input/{PLATFORM}/{CORE}/{INSTANCE}.json":
-            dumps(INPUT).encode(),
-        f"Presets/{CORE}/Interact/{PLATFORM}/{CORE}/{INSTANCE}.json":
-            dumps(interact_preset()).encode(),
     }
+    for name, rom, mod, mra, preset_fn in games:
+        files[f"Assets/{PLATFORM}/{CORE}/{name}.json"] = \
+            dumps(instance(rom, mod)).encode()
+        files[f"Assets/{PLATFORM}/{CORE}/{name}.mra"] = mra.encode()
+        files[f"Presets/{CORE}/Input/{PLATFORM}/{CORE}/{name}.json"] = \
+            dumps(INPUT).encode()
+        files[f"Presets/{CORE}/Interact/{PLATFORM}/{CORE}/{name}.json"] = \
+            dumps(preset_fn()).encode()
     for name, blob in files.items():
         if name.endswith(".rom"):
             sys.exit(f"refusing to ship ROM: {name}")
         if name.endswith(".json"):
             json.loads(blob)  # validate
-    preset = files[f"Presets/{CORE}/Interact/{PLATFORM}/{CORE}/"
-                   f"{INSTANCE}.json"]
-    if len(preset) > 6000:
-        sys.exit(f"interact preset too large: {len(preset)} bytes")
+    preset_sizes = []
+    for name, blob in files.items():
+        if "/Interact/" in name:
+            if len(blob) > 6000:
+                sys.exit(f"interact preset too large: {name} "
+                         f"{len(blob)} bytes")
+            preset_sizes.append(len(blob))
 
     with zipfile.ZipFile(args.out, "w", zipfile.ZIP_DEFLATED) as z:
         for name in sorted(files):
             z.writestr(name, files[name])
     print(f"{args.out}: {len(files)} files, zero ROMs, "
-          f"interact preset {len(preset)} bytes, "
+          f"interact presets {preset_sizes} bytes, "
           f"bitstream {len(rbf)} bytes")
 
 

@@ -29,6 +29,7 @@ module truxton_adapter(
     input  wire        base_rst_req,      // host/DIP-change reset request
     input  wire [31:0] dipsw,
     input  wire [63:0] status,
+    input  wire [17:0] core_mod,
     input  wire [15:0] joystick1,
     input  wire [15:0] joystick2,
     input  wire [ 3:0] but_start,
@@ -94,7 +95,18 @@ assign core_reset = base_rst_req | base_ioctl_rom | base_ioctl_ram |
 assign sw0 = dipsw[7:0];    // DSWA
 assign sw1 = dipsw[15:8];   // DSWB
 assign sw2 = dipsw[23:16];  // TJUMP (bits [3:0] used)
-assign pcb = 4'd4;          // Truxton, frozen (Mission 7 section 3.4)
+// Game select per instance (Syl, 2026-12-24: core renamed Toaplan
+// V1, Out Zone next after Truxton). The PCB id rides in MOD bits
+// 6:4, written per instance JSON (memory_writes 0xf9000000): jtframe
+// reserves those bits for LVBL/LHBL black-frame removal, but this
+// top ties black_frame off and drives rotation manually from MOD
+// bits 0/2, so nothing here consumes 6:4 -- if a future base update
+// starts consuming them, move the game id elsewhere. Ids follow
+// upstream zerowing: 0 Zero Wing, 1 Out Zone conversion, 2 Out
+// Zone, 3 Hellfire, 4 Truxton. MOD low byte per game: bit 0
+// vertical, bit 2 rotation-sense xor, bits 6:4 pcb -- Truxton
+// 0x45, Out Zone 0x25 (both vertical, unity volume 0x80 above).
+assign pcb = {1'b0, core_mod[6:4]};
 
 // --- Reduced status -----------------------------------------------------
 assign opl2_volume  = status[44:43];
