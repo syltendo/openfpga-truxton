@@ -513,7 +513,7 @@ def main():
         ("Out Zone", "outzone.rom", "0x8025", MRA_OUTZONE,
          outzone_preset),
     ]
-    platform_json = {"platform": {"category": "Arcade",
+    platform_json = {"platform": {"category": "Arcade Multi",
                                   "name": "Toaplan V1", "year": 1988,
                                   "manufacturer": "Toaplan"}}
     empty_interact = {"interact": {"magic": "APF_VER_1",
