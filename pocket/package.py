@@ -13,8 +13,9 @@ several games (Syl, 2026-12-24: core renamed Toaplan V1, platform
 toaplan1, folder syltendo.Toaplan V1): each instance JSON carries
 its game id in MOD bits 6:4 (see truxton_adapter.v). Assembled
 ROMs (truxton.rom 2,113,536 bytes, outzone.rom and hellfire.rom
-2,129,920 bytes each, built from the user's own zips with the
-bundled MRAs) belong in Assets/toaplan1/common/ on the card;
+2,129,920 bytes each, fireshrk.rom 2,654,208 bytes, built from
+the user's own zips with the bundled MRAs) belong in
+Assets/toaplan1/common/ on the card;
 never shipped in this zip.
 """
 import argparse
@@ -362,6 +363,82 @@ def hellfire_preset():
     return preset
 
 
+def fireshark_preset():
+    # Fire Shark (TP-017, pcb 5) is vertical like Truxton/Out
+    # Zone: MOD 0x8055 (vertical + dipflip xor + pcb 5), Flip
+    # Screen is DSWA bit 1 ("Screen Rotation" in the upstream
+    # MRA), Rotate screen defaults ON. DIP values follow the
+    # upstream MRA; defaults are the MRA's (00,00,00, Region
+    # USA-0). Menu order mirrors the other games: gameplay first,
+    # Turbo Shot after Difficulty, Region right after Demo
+    # Sounds, display group lower, service entry last. The
+    # unused DSWA bit 0 is covered by the Service Mode variable's
+    # mask so it cannot leak 1; no grey Default entry.
+    variables = [
+        # Coinage differs from Truxton: Coin A counts coins per
+        # credit, Coin B credits per coin (upstream MRA ids).
+        dip("Coin A", 1, 0x30, [("1 Coin/1 Credit", 0x00),
+                                ("2 Coins/1 Credit", 0x10),
+                                ("3 Coins/1 Credit", 0x20),
+                                ("4 Coins/1 Credit", 0x30)], 0),
+        dip("Coin B", 2, 0xC0, [("1 Coin/2 Credits", 0x00),
+                                ("1 Coin/3 Credits", 0x40),
+                                ("1 Coin/4 Credits", 0x80),
+                                ("1 Coin/6 Credits", 0xC0)], 0),
+        # Rank letters as in the upstream MRA (B factory); no
+        # invented Normal/Easy labels.
+        dip("Difficulty", 3, 0x300, [("B", 0x000), ("A", 0x100),
+                                     ("C", 0x200), ("D", 0x300)], 0),
+        {"name": "Turbo Shot", "id": 13, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfb000000",
+         "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
+         "value": 1 << 13, "valueoff": 0},
+        # "Hero Counts" in the upstream MRA.
+        dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
+                                 ("4", 0x2000), ("2", 0x3000)], 0),
+        # "Extend" in the upstream MRA.
+        dip("Bonus Life", 4, 0xC00,
+            [("70k/200k", 0x000), ("50k/150k", 0x400),
+             ("100k", 0x800), ("None", 0xC00)], 0),
+        # "Continue Play" in the upstream MRA.
+        check("Allow Continue", 6, 15, 0, True),
+        # Upstream name kept: enables the P2-Start pause and
+        # debug combos on the real board.
+        check("No Death/Stop Mode", 12, 14, 1 << 14, False),
+        # "Advertise Sound" in the upstream MRA.
+        check("Demo Sounds", 7, 3, 0, True),
+        # Region is TJUMP bits 17,18; the mask also covers the
+        # unused jumper bits 19-23, forced to 0. Bit 16 is the
+        # separate Territory Notice check below.
+        dip("Region", 11, 0xFE0000,
+            [("USA-0", 0x00000), ("Europe", 0x20000),
+             ("USA-1", 0x40000)], 0),
+        check("Territory Notice", 8, 16, 0, True),
+        check("Flip Screen", 9, 1, 2, False),
+        {"name": "Rotate screen", "id": 0, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfb000000",
+         "mask": hex((~4) & 0xFFFFFFFF), "defaultval": 4, "value": 4,
+         "valueoff": 0},
+        # Service Mode (DSWA bit 2, "Test Mode" in the upstream
+        # MRA); mask also covers the unused DSWA bit 0, forced 0
+        # in both states.
+        {"name": "Service Mode", "id": 10, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfa000000",
+         "mask": hex((~(0x0005)) & 0xFFFFFFFF), "defaultval": 0,
+         "value": 4, "valueoff": 0},
+    ]
+    preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
+                           "messages": None}}
+    validate_interact_preset(
+        preset,
+        ["Coin A", "Coin B", "Difficulty", "Turbo Shot", "Lives",
+         "Bonus Life", "Allow Continue", "No Death/Stop Mode",
+         "Demo Sounds", "Region", "Territory Notice",
+         "Flip Screen", "Rotate screen", "Service Mode"],
+        0x000000)  # DSWA=00 DSWB=00 TJUMP=00 (USA-0)
+    return preset
+
+
 MRA = """<misterromdescription>
     <name>Truxton / Tatsujin</name>
     <setname>truxton</setname>
@@ -558,6 +635,84 @@ MRA_HELLFIRE = """<misterromdescription>
 </misterromdescription>
 """
 
+# Fire Shark MRA follows the upstream vimana MRA; the audio part
+# is named hd647180_tp-017.8m as in current MAME sets (the
+# upstream MRA calls the same CRC hd647180.017), and the fourth
+# button is dropped: upstream "Slow Scroll" is a debug feature
+# this core does not expose. The audio ROM sits at download
+# offset 0x280000, past the gfx2 FF pad, so the assembled ROM is
+# 0x288000 bytes.
+MRA_FIRESHARK = """<misterromdescription>
+    <name>Fire Shark</name>
+    <setname>fireshrk</setname>
+    <rbf>toaplan1</rbf>
+    <mameversion>0254</mameversion>
+    <year>1990</year>
+    <manufacturer>Toaplan</manufacturer>
+    <players>2</players>
+    <joystick>8-way</joystick>
+    <rotation>Vertical (CW)</rotation>
+    <region>World</region>
+
+    <switches default="00,00,00,00,00,00,00,00">
+        <dip name="Screen Rotation" bits="1" ids="Off,On"/>
+        <dip name="Test Mode" bits="2" ids="Off,On"/>
+        <dip name="Advertise Sound" bits="3" ids="On,Off"/>
+        <dip name="Coin A" bits="4,5" ids="1/1,2/1,3/1,4/1"/>
+        <dip name="Coin B" bits="6,7" ids="1/2,1/3,1/4,1/6"/>
+        <dip name="Difficulty" bits="8,9" ids="B,A,C,D"/>
+        <dip name="Extend" bits="10,11" ids="70k/200k,50k/150k,100k,None"/>
+        <dip name="Hero Counts" bits="12,13" ids="3,5,4,2"/>
+        <dip name="No Death/Stop Mode" bits="14" ids="Off,On"/>
+        <dip name="Continue Play" bits="15" ids="Yes,No"/>
+        <dip name="Territory Notice" bits="16" ids="Yes,No"/>
+        <dip name="Region" bits="17,18" ids="USA-0,Europe,USA-1"/>
+    </switches>
+
+    <buttons names="Shot,Bomb,-,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
+
+    <rom index="1">
+        <part>05</part>
+    </rom>
+
+    <rom index="0" zip="fireshrk.zip" md5="None">
+        <!-- maincpu - starts at 0x0 -->
+        <interleave output="16">
+            <part name="09.8j" crc="f0c70e6f" map="01"/>
+            <part name="10.8l" crc="9d253d77" map="10"/>
+        </interleave>
+        <part repeat="0x30000"> FF</part>
+        <interleave output="16">
+            <part name="o17_11ii.7j" crc="6beac378" map="01"/>
+            <part name="o17_12ii.7l" crc="6adb6eb5" map="10"/>
+        </interleave>
+
+        <!-- gfx1 - starts at 0x80000 -->
+        <interleave output="32">
+            <part name="o17_05.12j" crc="565315f8" map="0001"/>
+            <part name="o17_06.13j" crc="95262d4c" map="0010"/>
+            <part name="o17_07.12l" crc="4c4b735c" map="0100"/>
+            <part name="o17_08.13l" crc="95c6586c" map="1000"/>
+        </interleave>
+        <part repeat="0x80000"> FF</part>
+
+        <!-- gfx2 - starts at 0x180000 -->
+        <interleave output="32">
+            <part name="o17_01.1d" crc="ea12e491" map="0001"/>
+            <part name="o17_02.3d" crc="32a13a9f" map="0010"/>
+            <part name="o17_03.5d" crc="68723dc9" map="0100"/>
+            <part name="o17_04.7d" crc="fe0ecb13" map="1000"/>
+        </interleave>
+        <part repeat="0x80000"> FF</part>
+
+        <!-- audiocpu - starts at 0x280000 -->
+        <part name="hd647180_tp-017.8m" crc="43523032"/>
+
+        <!-- Total 0x288000 bytes -->
+    </rom>
+</misterromdescription>
+"""
+
 VIDEO = {
     "video": {
         "magic": "APF_VER_1",
@@ -642,7 +797,8 @@ def main():
         "metadata": {
             "platform_ids": [PLATFORM], "shortname": "Toaplan V1",
             "description": "Toaplan V1 arcade games (Truxton / "
-                           "Tatsujin, Out Zone, Hellfire) for the "
+                           "Tatsujin, Out Zone, Hellfire, Fire "
+                           "Shark) for the "
                            "Analogue "
                            "Pocket, a Pocket port of Erin Olafson's "
                            "(va7deo) MiSTer core, built on Jotego's "
@@ -688,8 +844,8 @@ def main():
                 # game id in bits 6:4 (see truxton_adapter.v),
                 # unity game volume in bits 15:8. Hellfire is
                 # horizontal, so neither bit 0 nor bit 2 is set:
-                # Truxton 0x8045, Out Zone 0x8025, Hellfire
-                # 0x8030 (pcb 3 in bits 6:4).
+                # Truxton 0x8045, Out Zone 0x8025, Fire Shark
+                # 0x8055, Hellfire 0x8030 (pcb in bits 6:4).
                 {"address": "0xf9000000", "data": mod},
                 # Button map: Shot on B, second button on A
                 # (Bomb, or Shot Direction in Hellfire)
@@ -707,6 +863,8 @@ def main():
          outzone_preset, INPUT),
         ("Hellfire", "hellfire.rom", "0x8030", MRA_HELLFIRE,
          hellfire_preset, INPUT_HELLFIRE),
+        ("Fire Shark", "fireshrk.rom", "0x8055", MRA_FIRESHARK,
+         fireshark_preset, INPUT),
     ]
     platform_json = {"platform": {"category": "Arcade Multi",
                                   "name": "Toaplan V1", "year": 1988,
@@ -721,7 +879,8 @@ def main():
         "Build them from your own zips with the MRAs next to the\n"
         "instance JSONs: truxton.rom 2,113,536 bytes (0x204000),\n"
         "outzone.rom 2,129,920 bytes (0x208000),\n"
-        "hellfire.rom 2,129,920 bytes (0x208000).\n"
+        "hellfire.rom 2,129,920 bytes (0x208000),\n"
+        "fireshrk.rom 2,654,208 bytes (0x288000).\n"
         "No ROM is included in this package.\n")
     license_text = (
         "Toaplan V1 Pocket core -- prototype.\n\n"

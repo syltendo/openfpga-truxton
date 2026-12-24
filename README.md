@@ -1,8 +1,8 @@
 # Toaplan V1 (openfpga-truxton)
 
 Port of the **Toaplan V1** arcade hardware to the Analogue Pocket
-(Truxton / Tatsujin hardware-tested, Out Zone and Hellfire added
-2026-12-24; one core, `syltendo.Toaplan V1`, platform `toaplan1`,
+(Truxton / Tatsujin hardware-tested, Out Zone, Hellfire and Fire
+Shark added 2026-12-24; one core, `syltendo.Toaplan V1`, platform `toaplan1`,
 game selected per instance), based on Erin Olafson's (va7deo)
 MiSTer core [zerowing](https://github.com/va7deo/zerowing) (GPLv3 — this project
 inherits the same license; the OPL2 implementation is LGPLv3+, T80 is

@@ -1,5 +1,6 @@
 // tb_pcb_decode -- unit check: MOD bits 6:4 select the PCB id
-// (0 Zero Wing, 1 Out Zone conv, 2 Out Zone, 3 Hellfire, 4 Truxton),
+// (0 Zero Wing, 1 Out Zone conv, 2 Out Zone, 3 Hellfire, 4 Truxton,
+// 5 Fire Shark),
 // and the vertical/xor bits 0/2 do not disturb it.
 `timescale 1ns/1ps
 module tb_pcb_decode;
@@ -51,6 +52,7 @@ initial begin
     check(7'h05, 4'd0);  // Zero Wing shape (horizontal later)
     check(7'h15, 4'd1);  // Out Zone conversion
     check(7'h35, 4'd3);  // Hellfire shape
+    check(7'h55, 4'd5);  // Fire Shark instance MOD low byte
     check(7'h40, 4'd4);  // pcb bits alone, no vertical/xor
     if (errors == 0) $display("PASS tb_pcb_decode");
     else             $display("FAIL tb_pcb_decode %0d errors", errors);

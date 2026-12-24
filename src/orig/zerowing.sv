@@ -997,6 +997,19 @@ wire z80_tjump_cs;
 wire z80_sound0_cs;
 wire z80_sound1_cs;
 
+// Fire Shark (pcb 5) selects, declared for chip_select (.*);
+// unused by this parity reference (pcb is never 5 here)
+wire m68k_p1_cs;
+wire m68k_p2_cs;
+wire m68k_dswa_cs;
+wire m68k_dswb_cs;
+wire m68k_system_cs;
+wire m68k_tjump_cs;
+wire sound_latch_w_cs;
+wire z80_sound_status_cs;
+wire z80_sound_latch_r_cs;
+wire z80_sound_done_cs;
+
 chip_select cs (.*);
 
 wire sprite_0_cs      = ( curr_sprite_ofs[1:0] == 2'b00 ) & sprite_cs;

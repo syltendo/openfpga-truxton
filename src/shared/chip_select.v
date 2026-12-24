@@ -35,6 +35,18 @@ module chip_select
     output       fcu_flip_cs,
     output       reset_z80_cs,
 
+    // M68K selects, Fire Shark (TP-017) only: inputs/DIPs are read
+    // by the 68k, and the sound CPU is fed through a latch instead
+    // of shared RAM (va7deo vimana, pcb_samesame). Tied to 0 for
+    // every other pcb.
+    output       m68k_p1_cs,
+    output       m68k_p2_cs,
+    output       m68k_dswa_cs,
+    output       m68k_dswb_cs,
+    output       m68k_system_cs,
+    output       m68k_tjump_cs,
+    output       sound_latch_w_cs,
+
     // Z80 selects
     output       z80_p1_cs,
     output       z80_p2_cs,
@@ -44,6 +56,10 @@ module chip_select
     output       z80_tjump_cs,
     output       z80_sound0_cs,
     output       z80_sound1_cs,
+    // Z80 ports, Fire Shark only (sound latch handshake)
+    output       z80_sound_status_cs,
+    output       z80_sound_latch_r_cs,
+    output       z80_sound_done_cs,
 
     // other params
     output reg [15:0] scroll_y_offset
@@ -54,6 +70,7 @@ localparam pcb_out_zone_conv = 1;
 localparam pcb_out_zone      = 2;
 localparam pcb_hellfire      = 3;
 localparam pcb_truxton       = 4;
+localparam pcb_fire_shark    = 5;
 
 function m68k_cs;
         input [23:0] base_address;
@@ -120,6 +137,17 @@ always @(*) begin
             z80_tjump_cs      = z80_cs( 8'h88 );
             z80_sound0_cs     = z80_cs( 8'ha8 );
             z80_sound1_cs     = z80_cs( 8'ha9 );
+
+            m68k_p1_cs           = 0;
+            m68k_p2_cs           = 0;
+            m68k_dswa_cs         = 0;
+            m68k_dswb_cs         = 0;
+            m68k_system_cs       = 0;
+            m68k_tjump_cs        = 0;
+            sound_latch_w_cs     = 0;
+            z80_sound_status_cs  = 0;
+            z80_sound_latch_r_cs = 0;
+            z80_sound_done_cs    = 0;
         end
 
         pcb_out_zone: begin
@@ -159,6 +187,17 @@ always @(*) begin
             z80_tjump_cs      = z80_cs( 8'h1c );
             z80_sound0_cs     = z80_cs( 8'h00 );
             z80_sound1_cs     = z80_cs( 8'h01 );
+
+            m68k_p1_cs           = 0;
+            m68k_p2_cs           = 0;
+            m68k_dswa_cs         = 0;
+            m68k_dswb_cs         = 0;
+            m68k_system_cs       = 0;
+            m68k_tjump_cs        = 0;
+            sound_latch_w_cs     = 0;
+            z80_sound_status_cs  = 0;
+            z80_sound_latch_r_cs = 0;
+            z80_sound_done_cs    = 0;
         end
 
         pcb_hellfire: begin
@@ -199,6 +238,17 @@ always @(*) begin
             z80_tjump_cs      = z80_cs( 8'h20 );
             z80_sound0_cs     = z80_cs( 8'h70 );
             z80_sound1_cs     = z80_cs( 8'h71 );
+
+            m68k_p1_cs           = 0;
+            m68k_p2_cs           = 0;
+            m68k_dswa_cs         = 0;
+            m68k_dswb_cs         = 0;
+            m68k_system_cs       = 0;
+            m68k_tjump_cs        = 0;
+            sound_latch_w_cs     = 0;
+            z80_sound_status_cs  = 0;
+            z80_sound_latch_r_cs = 0;
+            z80_sound_done_cs    = 0;
         end
 
         pcb_truxton: begin
@@ -237,6 +287,75 @@ always @(*) begin
             z80_tjump_cs      = z80_cs( 8'h70 );
             z80_sound0_cs     = z80_cs( 8'h60 );
             z80_sound1_cs     = z80_cs( 8'h61 );
+
+            m68k_p1_cs           = 0;
+            m68k_p2_cs           = 0;
+            m68k_dswa_cs         = 0;
+            m68k_dswb_cs         = 0;
+            m68k_system_cs       = 0;
+            m68k_tjump_cs        = 0;
+            sound_latch_w_cs     = 0;
+            z80_sound_status_cs  = 0;
+            z80_sound_latch_r_cs = 0;
+            z80_sound_done_cs    = 0;
+        end
+
+        // Fire Shark / Same! Same! Same! (TP-017, from va7deo's
+        // vimana core, pcb_samesame): inputs/DIPs are memory-mapped
+        // for the 68k at 0x140000, there is no shared RAM, and the
+        // sound CPU is fed through a latch + status/done handshake.
+        // Every output is assigned in this case.
+        pcb_fire_shark: begin
+            prog_rom_cs       = m68k_cs( 'h000000, 19 );
+
+            scroll_ofs_x_cs   = m68k_cs( 'h080000,  1 );
+            scroll_ofs_y_cs   = m68k_cs( 'h080002,  1 );
+            fcu_flip_cs       = m68k_cs( 'h080006,  1 );
+
+            ram_cs            = m68k_cs( 'h0c0000, 14 );
+
+            vblank_cs         = m68k_cs( 'h100000,  1 );
+            int_en_cs         = m68k_cs( 'h100002,  1 );
+            crtc_cs           = m68k_cs( 'h100008,  3 );
+
+            tile_palette_cs   = m68k_cs( 'h104000, 11 );
+            sprite_palette_cs = m68k_cs( 'h106000, 11 );
+
+            shared_ram_cs     = 0;
+
+            m68k_p1_cs        = m68k_cs( 'h140000,  1 );
+            m68k_p2_cs        = m68k_cs( 'h140002,  1 );
+            m68k_dswa_cs      = m68k_cs( 'h140004,  1 );
+            m68k_dswb_cs      = m68k_cs( 'h140006,  1 );
+            m68k_system_cs    = m68k_cs( 'h140008,  1 );
+            m68k_tjump_cs     = m68k_cs( 'h14000a,  1 );
+            sound_latch_w_cs  = m68k_cs( 'h14000e,  1 );
+
+            bcu_flip_cs       = m68k_cs( 'h180000,  1 );
+            tile_ofs_cs       = m68k_cs( 'h180002,  1 );
+            tile_attr_cs      = m68k_cs( 'h180004,  1 );
+            tile_num_cs       = m68k_cs( 'h180006,  1 );
+            scroll_cs         = m68k_cs( 'h180010,  4 );
+
+            frame_done_cs     = m68k_cs( 'h1c0000,  1 );
+            sprite_ofs_cs     = m68k_cs( 'h1c0002,  1 );
+            sprite_cs         = m68k_cs( 'h1c0004,  1 );
+            sprite_size_cs    = m68k_cs( 'h1c0006,  1 );
+            sprite_ram_cs     = 0;
+
+            reset_z80_cs      = 0;
+
+            z80_p1_cs         = 0;
+            z80_p2_cs         = 0;
+            z80_dswa_cs       = 0;
+            z80_dswb_cs       = 0;
+            z80_system_cs     = 0;
+            z80_tjump_cs      = 0;
+            z80_sound_status_cs  = z80_cs( 8'h63 );
+            z80_sound0_cs     = z80_cs( 8'h80 );
+            z80_sound1_cs     = z80_cs( 8'h81 );
+            z80_sound_latch_r_cs = z80_cs( 8'ha0 );
+            z80_sound_done_cs    = z80_cs( 8'hb0 );
         end
 
         default:;

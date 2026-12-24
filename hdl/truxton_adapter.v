@@ -103,9 +103,10 @@ assign sw2 = dipsw[23:16];  // TJUMP (bits [3:0] used)
 // bits 0/2, so nothing here consumes 6:4 -- if a future base update
 // starts consuming them, move the game id elsewhere. Ids follow
 // upstream zerowing: 0 Zero Wing, 1 Out Zone conversion, 2 Out
-// Zone, 3 Hellfire, 4 Truxton. MOD low byte per game: bit 0
-// vertical, bit 2 rotation-sense xor, bits 6:4 pcb -- Truxton
-// 0x45, Out Zone 0x25 (both vertical, unity volume 0x80 above).
+// Zone, 3 Hellfire, 4 Truxton, 5 Fire Shark. MOD low byte per
+// game: bit 0 vertical, bit 2 rotation-sense xor, bits 6:4 pcb
+// -- Truxton 0x45, Out Zone 0x25, Fire Shark 0x55 (all vertical,
+// unity volume 0x80 above), Hellfire 0x30 (horizontal).
 assign pcb = {1'b0, core_mod[6:4]};
 
 // --- Reduced status -----------------------------------------------------

@@ -111,6 +111,7 @@ localparam pcb_out_zone_conv = 1;
 localparam pcb_out_zone      = 2;
 localparam pcb_hellfire      = 3;
 localparam pcb_truxton       = 4;
+localparam pcb_fire_shark    = 5;
 
 
 //<buttons names="Fire,Jump,Start,Coin,Pause" default="A,B,R,L,Start" />
@@ -388,6 +389,7 @@ reg  [15:0] cpu_din;
 // CPU inputs
 reg  dtack_n;    // Data transfer ack (always ready)
 reg  ipl2_n;
+reg  ipl1_n; // Fire Shark only: level-1 interrupt on falling vblank
 
 wire reset_n;
 wire vpa_n = ~ ( cpu_lds_n == 0 && cpu_fc == 3'b111 );    // from outzone schematic
@@ -430,7 +432,7 @@ fx68k fx68k (
     .BGACKn(1'b1),
 
     .IPL0n(1'b1),
-    .IPL1n(1'b1),
+    .IPL1n(ipl1_n),
     .IPL2n(ipl2_n),
 
     // busses
@@ -460,7 +462,14 @@ always @ (posedge clk_sys) begin
             sprite_2_cs ? sprite_2_dout :
             sprite_3_cs ? sprite_3_dout :
             sprite_size_cs ? sprite_size_cpu_dout :
-            frame_done_cs ? { 16 { vbl } } : // get vblank state
+            m68k_p1_cs ? { 8'h00, p1 } :
+            m68k_p2_cs ? { 8'h00, p2 } :
+            m68k_dswa_cs ? { 8'h00, z80_dswa } :
+            m68k_dswb_cs ? { 8'h00, z80_dswb } :
+            m68k_system_cs ? { 8'h00, system } :
+            m68k_tjump_cs ? { 8'h00, 1'b1, z80_tjump[6:0] } : // bit 7 forced 1 by hardware
+            // Fire Shark reads {15'b0,vbl} here, the other games {16{vbl}}
+            frame_done_cs ? ( (pcb == pcb_fire_shark) ? { 15'b0, vbl } : { 16 { vbl } } ) : // get vblank state
             vblank_cs ? { 15'b0, vbl } :
             int_en_cs ? 16'hffff :
             16'd0;
@@ -512,6 +521,10 @@ always @ (posedge clk_sys) begin
                 z80_din <= z80_tjump;
             end else if ( z80_system_cs ) begin
                 z80_din <= system;
+            end else if ( z80_sound_latch_r_cs ) begin
+                z80_din <= sound_latch;
+            end else if ( z80_sound_status_cs ) begin
+                z80_din <= sound_latch_set ? 8'hff : 8'h00;
             end else if ( z80_sound0_cs ) begin
                 z80_din <= opl_dout;
             end else begin
@@ -651,6 +664,24 @@ wire z80_tjump_cs;
 wire z80_sound0_cs;
 wire z80_sound1_cs;
 
+// Fire Shark (TP-017) selects; 0 for every other pcb
+wire m68k_p1_cs;
+wire m68k_p2_cs;
+wire m68k_dswa_cs;
+wire m68k_dswb_cs;
+wire m68k_system_cs;
+wire m68k_tjump_cs;
+wire sound_latch_w_cs;
+wire z80_sound_status_cs;
+wire z80_sound_latch_r_cs;
+wire z80_sound_done_cs;
+
+// Sound command latch (Fire Shark): written by the 68k, read and
+// cleared ("done") by the sound CPU. Both writes live in the 68k
+// write block below so the reg has a single driver.
+reg [7:0] sound_latch;
+reg       sound_latch_set;
+
 chip_select cs (.*);
 
 wire sprite_0_cs      = ( curr_sprite_ofs[1:0] == 2'b00 ) & sprite_cs;
@@ -661,7 +692,11 @@ wire sprite_3_cs      = ( curr_sprite_ofs[1:0] == 2'b11 ) & sprite_cs;
 reg reset_z80_n;
 wire reset_z80_cs;
 wire sound_rom_1_cs   = ( MREQ_n == 0 && z80_addr <= 16'h7fff );
-wire sound_ram_1_cs   = ( MREQ_n == 0 && z80_addr >= 16'h8000 && z80_addr <= 16'h87ff );
+// Fire Shark's sound CPU gets the full 32 KB window 0x8000-0xffff
+// (covering the HD647180's internal RAM); the other games use
+// 0x8000-0x87ff as shared RAM.
+wire sound_ram_1_cs   = ( MREQ_n == 0 && z80_addr >= 16'h8000 &&
+                          ( (pcb == pcb_fire_shark) ? 1'b1 : (z80_addr <= 16'h87ff) ) );
 
 reg int_en;
 reg int_ack;
@@ -672,6 +707,7 @@ reg [1:0] vbl_sr;
 always @ (posedge clk_sys ) begin
     if ( reset == 1 ) begin
         ipl2_n <= 1;
+        ipl1_n <= 1;
         int_ack <= 0;
     end else begin
         vbl_sr <= { vbl_sr[0], vbl };
@@ -680,8 +716,11 @@ always @ (posedge clk_sys ) begin
         end
         if ( vbl_sr == 2'b01 ) begin// rising edge
             ipl2_n <= ~int_en;
+        end else if ( vbl_sr == 2'b10 && pcb == pcb_fire_shark ) begin// falling edge, Fire Shark level-1
+            ipl1_n <= 0;
         end else if ( int_ack == 1 || vbl_sr == 2'b10 ) begin
             ipl2_n <= 1;
+            ipl1_n <= 1;
         end
     end
 end
@@ -698,8 +737,14 @@ reg [15:0] crtc[4];
 
 always @ (posedge clk_sys) begin
     if ( reset == 1 ) begin
-        int_en <= 0;
+        // Fire Shark resets with interrupts enabled (vimana); MOD
+        // is written before reset release, so pcb is stable here.
+        int_en <= (pcb == pcb_fire_shark);
         reset_z80_n <= 0;
+        // vimana leaves sound_latch_set unreset; clearing it is
+        // strictly safer and invisible once the first command is
+        // written (deliberate deviation).
+        sound_latch_set <= 0;
     end else begin
         if ( pcb != 3 && pcb != 4 ) begin
             // if the pcb uses the 68k reset pin to drive the reset line
@@ -748,6 +793,19 @@ always @ (posedge clk_sys) begin
                 // the pcb writes to a latch to control the reset
                 reset_z80_n <= cpu_dout[0];
             end
+            if ( sound_latch_w_cs ) begin
+                // Fire Shark sound command from the 68k
+                sound_latch <= cpu_dout[7:0];
+                sound_latch_set <= 1;
+            end
+        end
+        // Fire Shark sound "done" write from the sound CPU (port
+        // 0xb0): same always block as the 68k latch write above,
+        // 68k section first, so a same-cycle done wins (vimana
+        // order). cs is 0 for every other pcb.
+        if ( clk_3_5M == 1 && z80_wr_n == 0 && z80_sound_done_cs ) begin
+            sound_latch <= z80_dout;
+            sound_latch_set <= 0;
         end
         // write lasts multiple cpu clocks so limit to one increment per write signal
         if ( inc_sprite_ofs == 1 && cpu_rw == 1 ) begin
@@ -1472,9 +1530,12 @@ dual_port_ram #(.LEN(16384), .DATA_WIDTH(8))     ram16kx8_H (
 //wire [15:0] z80_shared_addr = z80_addr - 16'h8000;
 //wire [23:0] m68k_shard_addr = cpu_a    - 24'h040000;
 
-// z80 and 68k shared ram
-// 4k
-dual_port_ram #(.LEN(4096), .DATA_WIDTH(8))  shared_ram (
+// z80 and 68k shared ram; on Fire Shark (no shared RAM, the 68k
+// side is dead) this is purely the sound CPU's 32 KB work RAM.
+// 32k: for the other games the z80 window 0x8000-0x87ff maps to
+// addresses 0x000-0x7ff under both [11:0] and [14:0], and the 68k
+// side addressing is unchanged, so enlarging it is inert there.
+dual_port_ram #(.LEN(32768), .DATA_WIDTH(8))  shared_ram (
     .clock_a ( clk_10M ),
     .address_a ( cpu_a[12:1] ),
     .wren_a ( shared_ram_cs & !cpu_rw & !cpu_lds_n),
@@ -1482,7 +1543,7 @@ dual_port_ram #(.LEN(4096), .DATA_WIDTH(8))  shared_ram (
     .q_a ( cpu_shared_dout[7:0] ),
 
     .clock_b ( clk_3_5M ),  // z80 clock is 3.5M
-    .address_b ( z80_addr[11:0] ),
+    .address_b ( z80_addr[14:0] ),
     .data_b ( z80_dout ),
     .wren_b ( sound_ram_1_cs & ~z80_wr_n ),
     .q_b ( z80_shared_dout )
@@ -1541,6 +1602,12 @@ wire        tile_cache_valid;
 reg  [31:0] tile_data;
 
 wire        sprite_rom_cs;
+// 18 bits (vimana uses 19): valid sprite word addresses are
+// <0x20000 on every game incl. Fire Shark (gfx2 = 512 KB), so
+// bit 18 only matters for garbage indices >=0x4000, which wrap
+// into real gfx instead of reading the FF pad. Documented
+// prototype deviation; widening would also change the parity
+// bench's segment_sprite netlist geometry.
 wire [17:0] sprite_rom_addr;
 wire [31:0] sprite_rom_data;
 wire        sprite_rom_data_valid;
@@ -1556,6 +1623,7 @@ wire        sound_rom_1_data_valid;
 rom_controller rom_controller
 (
     .reset(reset),
+    .pcb(pcb),
 
     // clock
     .clk(clk_sys),
