@@ -1,10 +1,10 @@
 # Toaplan V1 (openfpga-truxton)
 
 Port of the **Toaplan V1** arcade hardware to the Analogue Pocket
-(Truxton / Tatsujin hardware-tested, Out Zone added 2026-12-24; one
-core, `syltendo.Toaplan V1`, platform `toaplan1`, game selected per
-instance), based on Erin Olafson's (va7deo) MiSTer core
-[zerowing](https://github.com/va7deo/zerowing) (GPLv3 — this project
+(Truxton / Tatsujin hardware-tested, Out Zone and Hellfire added
+2026-12-24; one core, `syltendo.Toaplan V1`, platform `toaplan1`,
+game selected per instance), based on Erin Olafson's (va7deo)
+MiSTer core [zerowing](https://github.com/va7deo/zerowing) (GPLv3 — this project
 inherits the same license; the OPL2 implementation is LGPLv3+, T80 is
 BSD-like, see the source headers).
 
@@ -28,7 +28,9 @@ and advancing the SDRAM clock from -90° to -120°.
 MRA, presets; no ROMs). The game pauses on a plain black screen
 while the Pocket menu is open, and a persistent **Turbo Shot**
 setting (Off by default, after Difficulty) pulses a held Shot one
-frame in five (~11.5 Hz); Bomb is never pulsed.
+frame in five (~11.5 Hz); the second button (Bomb, or Shot
+Direction in Hellfire) is never pulsed. Hellfire is horizontal:
+Shot on B, Shot Direction on A, no Rotate screen setting.
 No ROMs are included and there is no release yet.
 
 Layout:

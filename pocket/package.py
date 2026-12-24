@@ -12,9 +12,10 @@ Syl's signature icon.bin, shared by his other cores. One core,
 several games (Syl, 2026-12-24: core renamed Toaplan V1, platform
 toaplan1, folder syltendo.Toaplan V1): each instance JSON carries
 its game id in MOD bits 6:4 (see truxton_adapter.v). Assembled
-ROMs (truxton.rom 2,113,536 bytes, outzone.rom 2,129,920 bytes,
-built from the user's own zips with the bundled MRAs) belong in
-Assets/toaplan1/common/ on the card; never shipped in this zip.
+ROMs (truxton.rom 2,113,536 bytes, outzone.rom and hellfire.rom
+2,129,920 bytes each, built from the user's own zips with the
+bundled MRAs) belong in Assets/toaplan1/common/ on the card;
+never shipped in this zip.
 """
 import argparse
 import json
@@ -51,7 +52,8 @@ def check(name, var_id, bit, value_on, default_on):
     }
 
 
-def validate_interact_preset(preset, expected_order, composed):
+def validate_interact_preset(preset, expected_order, composed,
+                             rotate_default=4):
     """Guard Syl's standing settings rules before packaging.
 
     No grey/disabled "Default" entry at the bottom of the settings
@@ -65,7 +67,11 @@ def validate_interact_preset(preset, expected_order, composed):
     screen ON (vertical game rotated upright), Flip Screen OFF by
     default; Flip ON is also upright because the scaler rotation
     sense compensates the game's flipped rendering, so a saved
-    Flip ON from earlier testing is not a fault.
+    Flip ON from earlier testing is not a fault. A horizontal game
+    (rotate_default=None, Hellfire) gets no Rotate screen entry at
+    all: the status bit only gates the scaler rotation when MOD
+    bit 0 marks the game vertical (jtframe_pocket_base video_sel),
+    so the toggle would do nothing there.
     """
     variables = preset["interact"]["variables"]
     for var in variables:
@@ -86,9 +92,15 @@ def validate_interact_preset(preset, expected_order, composed):
     if actual_order != expected_order:
         sys.exit(f"settings menu order must be {expected_order}, "
                  f"got {actual_order}")
-    rotate = by_name["Rotate screen"]
-    if rotate["defaultval"] != 4 or rotate["value"] != 4:
-        sys.exit("Rotate screen must default ON (value 4)")
+    if rotate_default is None:
+        if "Rotate screen" in by_name:
+            sys.exit("horizontal game must not carry a dead "
+                     "Rotate screen entry")
+    else:
+        rotate = by_name["Rotate screen"]
+        if rotate["defaultval"] != rotate_default \
+                or rotate["value"] != 4:
+            sys.exit("Rotate screen must default ON (value 4)")
     flip = by_name["Flip Screen"]
     if flip["defaultval"] != 0:
         sys.exit("Flip Screen must default OFF")
@@ -265,6 +277,91 @@ def outzone_preset():
     return preset
 
 
+def hellfire_preset():
+    # Hellfire (2P set, pcb 3) is horizontal: MOD carries no
+    # vertical bit and no dipflip xor (0x8030), Flip Screen is the
+    # game's own DIP (DSWA bit 1, cocktail flip, default OFF) and
+    # there is no Rotate screen entry -- the status bit only gates
+    # the scaler rotation for vertical games, so it would be a
+    # dead toggle here. DIP values follow the upstream MRA and
+    # the Hellfire DIP sheet, cross-checked against MAME; defaults
+    # are the MRA's (00,00,00 = Japan). Menu order mirrors the
+    # other games: gameplay first, Turbo Shot after Difficulty,
+    # Region right after Demo Sounds, service entry last. The
+    # unused DSWA bit 0 and DSWB bit 15 are covered by the Service
+    # Mode variable's mask so they cannot leak 1; no grey Default.
+    variables = [
+        # Coinage is region-conditional in MAME (the upstream MRA
+        # ids flatten both tables: 7 ids for Coin A, 8 for Coin
+        # B). The labels below are the Japan table, matching the
+        # default Region and the DIP sheet (Coin B factory setting
+        # 1 Coin/2 Credits); USA/Europe swap in the world table
+        # (Coin A 1/1, 1/2, 2/1, 2/3; Coin B 1/1, 1/2, 2/1, 2/3),
+        # which the Pocket list cannot express per region.
+        dip("Coin A", 1, 0x30, [("1 Coin/1 Credit", 0x00),
+                                ("2 Coins/1 Credit", 0x10),
+                                ("3 Coins/1 Credit", 0x20),
+                                ("4 Coins/1 Credit", 0x30)], 0),
+        dip("Coin B", 2, 0xC0, [("1 Coin/2 Credits", 0x00),
+                                ("1 Coin/3 Credits", 0x40),
+                                ("1 Coin/4 Credits", 0x80),
+                                ("1 Coin/6 Credits", 0xC0)], 0),
+        # Official rank naming from the DIP sheet (A easy to D
+        # hardest, B factory), with the plain meaning alongside.
+        dip("Difficulty", 3, 0x300, [("B (Normal)", 0x000),
+                                     ("A (Easy)", 0x100),
+                                     ("C (Hard)", 0x200),
+                                     ("D (Very Hard)", 0x300)], 0),
+        {"name": "Turbo Shot", "id": 13, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfb000000",
+         "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
+         "value": 1 << 13, "valueoff": 0},
+        # Lives follow the upstream MRA / DIP sheet ("Player"
+        # 3,1,2,5); MAME lists 3,5,4,2 for the same bits. The
+        # default is 3 under both, so only the non-default labels
+        # are in question -- flagged for Syl's hardware check.
+        dip("Lives", 5, 0x3000, [("3", 0x0000), ("1", 0x1000),
+                                 ("2", 0x2000), ("5", 0x3000)], 0),
+        # "Extend" in the upstream MRA; Bonus Life for menu
+        # consistency with the other games. The second schedule
+        # is 100k, then 350k, then every 250k (MRA: 100k/250k).
+        dip("Bonus Life", 4, 0xC00,
+            [("70k 270k 200k+", 0x000), ("100k 350k 250k+", 0x400),
+             ("100k Only", 0x800), ("200k Only", 0xC00)], 0),
+        # "No Hit" (DIP sheet / upstream MRA; MAME calls the same
+        # bit Invulnerability), DSWB bit 14, Off by default.
+        check("No Hit", 6, 14, 1 << 14, False),
+        check("Demo Sounds", 7, 3, 0, True),
+        # Region is the non-contiguous TJUMP jumper bits 16 and
+        # 19 (values 0 Japan, 1 USA, 8/9 Europe); the mask covers
+        # the whole TJUMP byte so the unused jumper bits are
+        # forced to 0, and Europe is offered once, at the value
+        # MAME defaults to, instead of twice. The MRA below keeps
+        # both Europe combinations.
+        dip("Region", 11, 0xFF0000,
+            [("Japan", 0x00000), ("USA", 0x10000),
+             ("Europe", 0x80000)], 0),
+        check("Flip Screen", 9, 1, 2, False),
+        # Service Mode (DSWA bit 2, "Test Mode" in the upstream
+        # MRA); mask also covers the unused DSWA bit 0 and DSWB
+        # bit 15, forced 0 in both states.
+        {"name": "Service Mode", "id": 10, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfa000000",
+         "mask": hex((~(0x8005)) & 0xFFFFFFFF), "defaultval": 0,
+         "value": 4, "valueoff": 0},
+    ]
+    preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
+                           "messages": None}}
+    validate_interact_preset(
+        preset,
+        ["Coin A", "Coin B", "Difficulty", "Turbo Shot", "Lives",
+         "Bonus Life", "No Hit", "Demo Sounds", "Region",
+         "Flip Screen", "Service Mode"],
+        0x000000,  # DSWA=00 DSWB=00 TJUMP=00 (Japan)
+        rotate_default=None)  # horizontal: no Rotate screen entry
+    return preset
+
+
 MRA = """<misterromdescription>
     <name>Truxton / Tatsujin</name>
     <setname>truxton</setname>
@@ -392,6 +489,75 @@ MRA_OUTZONE = """<misterromdescription>
 </misterromdescription>
 """
 
+# Hellfire part names below are the merged hellfire.zip names
+# (b90_14.10m etc); the upstream MRA names the same CRCs
+# b90_14.0, b90_15.1, ... Coin ids are the Japan table only: the
+# upstream ids flatten MAME's region-conditional coinage into
+# 7/8 entries for a 2-bit switch, which no MRA reader can show.
+MRA_HELLFIRE = """<misterromdescription>
+    <name>Hellfire (2P Set)</name>
+    <setname>hellfire</setname>
+    <rbf>toaplan1</rbf>
+    <mameversion>0254</mameversion>
+    <year>1989</year>
+    <manufacturer>Toaplan (Taito License)</manufacturer>
+    <players>2</players>
+    <joystick>8-way</joystick>
+    <rotation>Horizontal</rotation>
+    <region>Japan</region>
+
+    <switches default="00,00,00,00,00,00,00,00">
+        <dip name="Flip Screen" bits="1" ids="Off,On"/>
+        <dip name="Service Mode" bits="2" ids="Off,On"/>
+        <dip name="Demo Sounds" bits="3" ids="On,Off"/>
+        <dip name="Coin A" bits="4,5" ids="1/1,2/1,3/1,4/1"/>
+        <dip name="Coin B" bits="6,7" ids="1/2,1/3,1/4,1/6"/>
+        <dip name="Difficulty" bits="8,9" ids="B,A,C,D"/>
+        <dip name="Bonus Life" bits="10,11" ids="70k 270k 200k+,100k 350k 250k+,100k Only,200k Only"/>
+        <dip name="Lives" bits="12,13" ids="3,1,2,5"/>
+        <dip name="No Hit" bits="14" ids="Off,On"/>
+        <dip name="Region" bits="16,19" ids="Japan,USA,Europe,Europe"/>
+    </switches>
+
+    <buttons names="Shot,Shot Direction,-,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
+
+    <rom index="1">
+        <part>03</part>
+    </rom>
+
+    <rom index="0" zip="hellfire.zip" md5="None">
+        <!-- maincpu - starts at 0x0 -->
+        <interleave output="16">
+            <part name="b90_14.10m" crc="101df9f5" map="01"/>
+            <part name="b90_15.9m" crc="e67fd452" map="10"/>
+        </interleave>
+        <part repeat="0x40000"> FF</part>
+
+        <!-- gfx1 - starts at 0x80000 -->
+        <interleave output="32">
+            <part name="b90_04.7x" crc="ea6150fc" map="0001"/>
+            <part name="b90_05.7v" crc="bb52c507" map="0010"/>
+            <part name="b90_06.7t" crc="cf5b0252" map="0100"/>
+            <part name="b90_07.7r" crc="b98af263" map="1000"/>
+        </interleave>
+        <part repeat="0x80000"> FF</part>
+
+        <!-- gfx2 - starts at 0x180000 -->
+        <interleave output="32">
+            <part name="b90_11.3a" crc="c33e543c" map="0001"/>
+            <part name="b90_10.3c" crc="35fd1092" map="0010"/>
+            <part name="b90_09.3d" crc="cf01009e" map="0100"/>
+            <part name="b90_08.3f" crc="3404a5e3" map="1000"/>
+        </interleave>
+
+        <!-- audiocpu - starts at 0x200000 -->
+        <part name="b90_03.11e" crc="4058fa67"/>
+
+        <!-- Total 0x208000 bytes -->
+    </rom>
+</misterromdescription>
+"""
+
 VIDEO = {
     "video": {
         "magic": "APF_VER_1",
@@ -416,6 +582,26 @@ INPUT = {
             "mappings": [
                 {"id": 0, "name": "Shot", "key": "pad_btn_b"},
                 {"id": 1, "name": "Bomb", "key": "pad_btn_a"},
+                {"id": 2, "name": "Coin", "key": "pad_btn_select"},
+                {"id": 3, "name": "Start", "key": "pad_btn_start"},
+            ],
+        }],
+    }
+}
+
+# The core input.json above is shared by every game (Shot/Bomb);
+# the per-instance Input preset carries Hellfire's second button
+# name, Shot Direction on A, with the same physical mapping
+# (button map 0xFFFF01 in every instance: Shot on B, second
+# button on A). Turbo Shot pulses Shot only, never Direction.
+INPUT_HELLFIRE = {
+    "input": {
+        "magic": "APF_VER_1",
+        "controllers": [{
+            "type": "default",
+            "mappings": [
+                {"id": 0, "name": "Shot", "key": "pad_btn_b"},
+                {"id": 1, "name": "Shot Direction", "key": "pad_btn_a"},
                 {"id": 2, "name": "Coin", "key": "pad_btn_select"},
                 {"id": 3, "name": "Start", "key": "pad_btn_start"},
             ],
@@ -456,7 +642,8 @@ def main():
         "metadata": {
             "platform_ids": [PLATFORM], "shortname": "Toaplan V1",
             "description": "Toaplan V1 arcade games (Truxton / "
-                           "Tatsujin, Out Zone) for the Analogue "
+                           "Tatsujin, Out Zone, Hellfire) for the "
+                           "Analogue "
                            "Pocket, a Pocket port of Erin Olafson's "
                            "(va7deo) MiSTer core, built on Jotego's "
                            "jtframe framework. Prototype; pauses on "
@@ -499,19 +686,27 @@ def main():
                 # (bit 2, rotation sense: without it the upright
                 # image is upside down, hardware 2026-12-24) +
                 # game id in bits 6:4 (see truxton_adapter.v),
-                # unity game volume in bits 15:8.
+                # unity game volume in bits 15:8. Hellfire is
+                # horizontal, so neither bit 0 nor bit 2 is set:
+                # Truxton 0x8045, Out Zone 0x8025, Hellfire
+                # 0x8030 (pcb 3 in bits 6:4).
                 {"address": "0xf9000000", "data": mod},
-                # Button map: Shot on B, Bomb on A
+                # Button map: Shot on B, second button on A
+                # (Bomb, or Shot Direction in Hellfire)
                 {"address": "0xfc000000", "data": "0xFFFF01"},
             ],
         }}
 
-    # name, rom, MOD (pcb id in bits 6:4), MRA, preset builder
+    # name, rom, MOD (pcb id in bits 6:4), MRA, preset builder,
+    # Input preset (button names are per instance; the shared
+    # core input.json keeps Shot/Bomb)
     games = [
         ("Truxton - Tatsujin", "truxton.rom", "0x8045", MRA,
-         truxton_preset),
+         truxton_preset, INPUT),
         ("Out Zone", "outzone.rom", "0x8025", MRA_OUTZONE,
-         outzone_preset),
+         outzone_preset, INPUT),
+        ("Hellfire", "hellfire.rom", "0x8030", MRA_HELLFIRE,
+         hellfire_preset, INPUT_HELLFIRE),
     ]
     platform_json = {"platform": {"category": "Arcade Multi",
                                   "name": "Toaplan V1", "year": 1988,
@@ -525,7 +720,8 @@ def main():
         "(Assets/toaplan1/common/).\n"
         "Build them from your own zips with the MRAs next to the\n"
         "instance JSONs: truxton.rom 2,113,536 bytes (0x204000),\n"
-        "outzone.rom 2,129,920 bytes (0x208000).\n"
+        "outzone.rom 2,129,920 bytes (0x208000),\n"
+        "hellfire.rom 2,129,920 bytes (0x208000).\n"
         "No ROM is included in this package.\n")
     license_text = (
         "Toaplan V1 Pocket core -- prototype.\n\n"
@@ -549,12 +745,12 @@ def main():
         f"Cores/{CORE}/video.json": dumps(VIDEO).encode(),
         f"Platforms/{PLATFORM}.json": dumps(platform_json).encode(),
     }
-    for name, rom, mod, mra, preset_fn in games:
+    for name, rom, mod, mra, preset_fn, input_preset in games:
         files[f"Assets/{PLATFORM}/{CORE}/{name}.json"] = \
             dumps(instance(rom, mod)).encode()
         files[f"Assets/{PLATFORM}/{CORE}/{name}.mra"] = mra.encode()
         files[f"Presets/{CORE}/Input/{PLATFORM}/{CORE}/{name}.json"] = \
-            dumps(INPUT).encode()
+            dumps(input_preset).encode()
         files[f"Presets/{CORE}/Interact/{PLATFORM}/{CORE}/{name}.json"] = \
             dumps(preset_fn()).encode()
     for name, blob in files.items():
