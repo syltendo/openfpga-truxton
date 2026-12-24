@@ -23,16 +23,19 @@
 // toaplan_v1 -- Toaplan V1 game logic (Truxton / Tatsujin, PCB ID 4),
 // mechanically extracted from the MiSTer core `emu` (zerowing) by
 // Erin Olafson (va7deo), GPLv3. Extraction rules and the parity bench
-// that validates them: see SIM.md at the repo root. The only functional
-// deviation from the original is in the companion opl2_pkg.sv copy
-// (INSTANTIATE_SAMPLE_DAC_CDC 1->0); the OPL2 gain stage runs in the
-// clk_sys domain here (jtframe_mixer, cen=1) and the final sample is
-// registered on sample_valid.
+// that validates them: see SIM.md at the repo root. Functional
+// deviations from the original: the companion opl2_pkg.sv copy
+// (INSTANTIATE_SAMPLE_DAC_CDC 1->0), the OPL2 gain stage in the
+// clk_sys domain (registered single-channel gain, sample registered
+// on sample_valid), and Pocket-menu pause (pause_request freezes the
+// 68k/Z80 clock-enable generators; video timing keeps running so the
+// scaler stays fed while the top level shows black).
 //============================================================================
 module toaplan_v1
 (
     input  wire        clk_sys,
     input  wire        reset,
+    input  wire        pause_request, // Pocket menu open: freeze CPUs
 
     // Download interface (regenerated ioctl, byte-wide)
     input  wire        ioctl_download,
@@ -228,28 +231,51 @@ reg [5:0] clk10_count;
 reg [5:0] clk7_count;
 reg [5:0] clk_3_5_count;
 
+// Pocket-menu pause (Syl's standing rule for his cores: pause while
+// the Pocket menu is open, plain black background, resume on close).
+// The original MiSTer pause module only froze the counters below,
+// which can leave clk_10M/clk_3_5M stuck high; here the enables are
+// also forced low and the counters held, so the 68k clock input and
+// the Z80 CEN phases both stop cleanly and resume in phase. Video
+// enables (clk_7M/clk_14M) keep running: the scaler must stay fed
+// while the menu is open, and the top level gates RGB to black and
+// mutes audio. Pause is released during reset so a DIP-change reset
+// issued from the menu still boots the game logic.
+wire pause_cpu = pause_request & ~reset;
+
 always @ (posedge clk_sys ) begin
-    clk_10M <= 0;
-    if ( turbo_68k == 0 ) begin
-        // standard speed 20MHz = 10MHz 68k
-        case (clk10_count)
-            1: clk_10M <= 1;
-            3: clk_10M <= 1;
-        endcase
-        if ( clk10_count == 6 ) begin
-            clk10_count <= 0;
-        end else if ( pause_cpu == 0 ) begin
-            clk10_count <= clk10_count + 1;
-        end
+    if ( pause_cpu ) begin
+        clk_10M  <= 0;
+        clk_3_5M <= 0;
     end else begin
-        // standard speed 35MHz = 17.5MHz 68k
-        case (clk10_count)
-            1: clk_10M <= 1;
-        endcase
-        if ( clk10_count == 1 ) begin
-            clk10_count <= 0;
-        end else if ( pause_cpu == 0 ) begin
-            clk10_count <= clk10_count + 1;
+        clk_10M <= 0;
+        if ( turbo_68k == 0 ) begin
+            // standard speed 20MHz = 10MHz 68k
+            case (clk10_count)
+                1: clk_10M <= 1;
+                3: clk_10M <= 1;
+            endcase
+            if ( clk10_count == 6 ) begin
+                clk10_count <= 0;
+            end else begin
+                clk10_count <= clk10_count + 1;
+            end
+        end else begin
+            // standard speed 35MHz = 17.5MHz 68k
+            case (clk10_count)
+                1: clk_10M <= 1;
+            endcase
+            if ( clk10_count == 1 ) begin
+                clk10_count <= 0;
+            end else begin
+                clk10_count <= clk10_count + 1;
+            end
+        end
+        clk_3_5M <= ( clk_3_5_count == 0);
+        if ( clk_3_5_count == 19 ) begin
+            clk_3_5_count <= 0;
+        end else begin
+            clk_3_5_count <= clk_3_5_count + 1;
         end
     end
     clk_7M <= ( clk7_count == 0);
@@ -263,12 +289,6 @@ always @ (posedge clk_sys ) begin
         clk14_count <= 0;
     end else begin
         clk14_count <= clk14_count + 1;
-    end
-    clk_3_5M <= ( clk_3_5_count == 0);
-    if ( clk_3_5_count == 19 ) begin
-        clk_3_5_count <= 0;
-    end else if ( pause_cpu == 0 ) begin
-        clk_3_5_count <= clk_3_5_count + 1;
     end
 end
 
@@ -303,11 +323,9 @@ video_timing video_timing (
     .vsync(vsync)
 );
 
-// PAUSE SYSTEM removed (extraction): in the parity scenario the pause
-// module's output pause_cpu is permanently 0 (OSD_STATUS=0, no pause
-// request -- and hs_pause is assigned nowhere in the original). The
-// enable generators below keep referencing pause_cpu, tied to 0.
-wire pause_cpu = 1'b0;
+// The original MiSTer pause module (user-button toggle, dim after
+// 10 s) is not reintroduced: Pocket-menu pause is the level-sensitive
+// pause_cpu above, driven by pause_request from the top level.
 
 /*
     Phase Accumulator Increments (Fractional Size 32, look up size 8 bit, total 40 bits)

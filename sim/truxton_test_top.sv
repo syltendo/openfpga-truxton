@@ -103,6 +103,7 @@ toaplan_v1 u_core
 (
     .clk_sys(clk_sys),
     .reset(core_reset),
+    .pause_request(1'b0),
 
     .ioctl_download(ioctl_download),
     .ioctl_wr(ioctl_wr),

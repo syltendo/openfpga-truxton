@@ -49,10 +49,60 @@ def check(name, var_id, bit, value_on, default_on):
     }
 
 
+def validate_interact_preset(preset):
+    """Guard Syl's standing settings rules before packaging.
+
+    No grey/disabled "Default" entry at the bottom of the settings
+    (2026-12-24, every core he develops). Removing it is only safe
+    because every DIP bit the core consumes (0-23: DSWA, DSWB,
+    TJUMP) is covered by a real variable below -- PocketOS composes
+    the DIP word starting from all ones, so an uncovered used bit
+    would leak 1 (the DIP Display boot screen, 2026-12-24). The
+    unused upper byte (bits 24-31) is ignored by the core. Also pin
+    the orientation defaults Syl verified on hardware: Rotate
+    screen ON (vertical game rotated upright), Flip Screen OFF by
+    default; Flip ON is also upright because the scaler rotation
+    sense compensates the game's flipped rendering, so a saved
+    Flip ON from earlier testing is not a fault.
+    """
+    variables = preset["interact"]["variables"]
+    for var in variables:
+        if not var.get("enabled", True) or var["name"] == "Default":
+            sys.exit(f"grey/disabled settings entry not allowed: "
+                     f"{var['name']}")
+    by_name = {var["name"]: var for var in variables}
+    rotate = by_name["Rotate screen"]
+    if rotate["defaultval"] != 4 or rotate["value"] != 4:
+        sys.exit("Rotate screen must default ON (value 4)")
+    flip = by_name["Flip Screen"]
+    if flip["defaultval"] != 0:
+        sys.exit("Flip Screen must default OFF")
+    covered = 0
+    word = 0xFFFFFFFF  # PocketOS composition starts from all ones
+    for var in variables:
+        if var["address"] != "0xfa000000":
+            continue
+        mask = int(var["mask"], 16)
+        covered |= ~mask & 0xFFFFFFFF
+        if var["type"] == "list":
+            selected = var["defaultval"]
+        else:  # check: defaultval is the on/off state
+            selected = var["value"] if var["defaultval"] else var["valueoff"]
+        word = (word & mask) | selected
+    if covered & 0xFFFFFF != 0xFFFFFF:
+        sys.exit(f"DIP bits 0-23 not fully covered: {covered:#010x}")
+    if word & 0xFFFFFF != 0x000001:
+        sys.exit(f"composed DIP defaults must be DSWA=01 DSWB=00 "
+                 f"TJUMP=00, got {word & 0xFFFFFF:#08x}")
+
+
 def interact_preset():
     # DIP layout: DSWA bits 0-7, DSWB bits 8-15, TJUMP bits 16-23.
     # Values and defaults follow MAME's truxton definitions, with the
     # upstream MRA defaults (DSWA=01, DSWB=00, TJUMP=00 = Japan).
+    # Orientation naming follows jtframe: "Rotate screen" (status
+    # bit 2, default ON) enables the vertical rotation; "Flip
+    # Screen" is the game's own DIP (DSWA bit 1, default OFF).
     variables = [
         {"name": "Rotate screen", "id": 0, "type": "check",
          "enabled": True, "persist": True, "address": "0xfb000000",
@@ -92,14 +142,14 @@ def interact_preset():
              ("Europe", 0x20000), ("Europe", 0x30000),
              ("USA", 0x40000), ("USA", 0x50000),
              ("Europe", 0x60000), ("Europe", 0x70000)], 0),
-        # Seed for bits no variable covers (PocketOS composes the DIP
-        # word starting from all ones otherwise).
-        {"name": "Default", "id": 1015, "type": "number_u32",
-         "enabled": False, "persist": False, "address": "0xfa000000",
-         "writeonly": True, "defaultval": 0xFF000001},
+        # No grey "Default" seed entry (Syl's standing rule): every
+        # used DIP bit is covered above, proven by
+        # validate_interact_preset() on every package build.
     ]
-    return {"interact": {"magic": "APF_VER_1", "variables": variables,
-                         "messages": None}}
+    preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
+                           "messages": None}}
+    validate_interact_preset(preset)
+    return preset
 
 
 MRA = """<misterromdescription>
@@ -234,8 +284,9 @@ def main():
             "description": "Truxton / Tatsujin (Toaplan V1, 1988) for "
                            "the Analogue Pocket, a Pocket port of Erin "
                            "Olafson's (va7deo) MiSTer core, built on "
-                           "Jotego's jtframe framework. Prototype, not "
-                           "yet hardware tested.",
+                           "Jotego's jtframe framework. Prototype; "
+                           "pauses on a black screen while the Pocket "
+                           "menu is open.",
             "author": "syltendo",
             "url": "https://github.com/syltendo/openfpga-truxton",
             "version": VERSION, "date_release": DATE,

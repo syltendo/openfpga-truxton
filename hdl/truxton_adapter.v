@@ -109,8 +109,9 @@ assign vs_width     = 4'd0;
 
 // --- Joysticks (MiSTer layout, Mission 7 section 3.7) -------------------
 // joy[7:0] = directions + buttons (identical in both formats),
-// [8] Start1, [9] Start2, [10] Coin A, [11] Coin B, [12] Pause (no
-// consumer in toaplan_v1: the pause module is not reintroduced in v1).
+// [8] Start1, [9] Start2, [10] Coin A, [11] Coin B, [12] Pause
+// (tied 0 here: Pocket-menu pause is the top level's osd_shown ->
+// pause_request path, not a joystick toggle).
 assign joy0 = { 3'b000, 1'b0, but_coin[1], but_coin[0],
                 but_start[1], but_start[0], joystick1[7:0] };
 assign joy1 = { 8'b0000_0000, joystick2[7:0] };

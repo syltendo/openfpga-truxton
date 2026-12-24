@@ -157,10 +157,20 @@ truxton_pll u_pll(
 // ---------------------------------------------------------------------
 // Core <-> base wiring
 // ---------------------------------------------------------------------
-wire [23:0] rgb;
+wire [23:0] rgb_game;
 wire        hbl, vbl, hsync, vsync;
 wire        pxl_cen, pxl2_cen;
-wire signed [15:0] audio_out;
+wire signed [15:0] audio_game;
+
+// Pocket-menu pause (Syl's standing rule for every core he develops:
+// pause while the Pocket menu is open, plain black background -- no
+// JT splash/logo/credits, no frozen game image -- resume on close).
+// osd_shown is jtframe's inmenu host-command level. It freezes the
+// CPUs inside toaplan_v1 (pause_request) while video timing keeps
+// running for the scaler; RGB is gated to black and audio muted here.
+wire        osd_shown;
+wire [23:0] rgb       = osd_shown ? 24'd0 : rgb_game;
+wire signed [15:0] audio_out = osd_shown ? 16'sd0 : audio_game;
 
 wire [31:0] dipsw;
 wire [63:0] status;
@@ -217,7 +227,7 @@ jtframe_pocket_base #(
     .pxl_cen      ( pxl_cen      ),
     .pxl2_cen     ( pxl2_cen     ),
     .sdram_init   ( pll_locked   ),   // skeleton tie (Jalon 3: real init state)
-    .osd_shown    (              ),
+    .osd_shown    ( osd_shown    ),   // Pocket menu open: pause + black
     .core_mod     ( core_mod     ),
     .game_vol     (              ),
     .black_frame  ( 2'b00        ),
@@ -387,6 +397,7 @@ truxton_adapter u_adapter(
 toaplan_v1 u_core(
     .clk_sys        ( clk_sys        ),
     .reset          ( game_reset     ),
+    .pause_request  ( osd_shown      ),
     .ioctl_download ( core_ioctl_download ),
     .ioctl_wr       ( core_ioctl_wr  ),
     .ioctl_addr     ( core_ioctl_addr ),
@@ -407,14 +418,14 @@ toaplan_v1 u_core(
     .vs_offset      ( vs_offset      ),
     .hs_width       ( hs_width       ),
     .vs_width       ( vs_width       ),
-    .rgb            ( rgb            ),
+    .rgb            ( rgb_game       ),
     .hbl            ( hbl            ),
     .vbl            ( vbl            ),
     .hsync          ( hsync          ),
     .vsync          ( vsync          ),
     .pxl_cen        ( pxl_cen        ),
     .pxl2_cen       ( pxl2_cen       ),
-    .audio_out      ( audio_out      ),
+    .audio_out      ( audio_game     ),
     .sdram_addr     ( core_sdram_addr ),
     .sdram_data     ( core_sdram_data ),
     .sdram_we       ( core_sdram_we  ),
