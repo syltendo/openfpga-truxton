@@ -76,6 +76,18 @@ def validate_interact_preset(preset):
                 sys.exit(f"duplicate option names in {var['name']}: "
                          f"{names}")
     by_name = {var["name"]: var for var in variables}
+    # Menu order Syl approved 2026-12-24: gameplay first, Region
+    # right after Demo Sounds, display group (Cabinet/Flip/Rotate)
+    # lower, Service Mode and DIP Display last. Variable ids are
+    # unchanged so saved settings survive the reorder.
+    expected_order = ["Coin A", "Coin B", "Difficulty", "Lives",
+                      "Bonus Life", "Allow Continue", "Demo Sounds",
+                      "Region", "Cabinet", "Flip Screen",
+                      "Rotate screen", "Service Mode", "DIP Display"]
+    actual_order = [var["name"] for var in variables]
+    if actual_order != expected_order:
+        sys.exit(f"settings menu order must be {expected_order}, "
+                 f"got {actual_order}")
     rotate = by_name["Rotate screen"]
     if rotate["defaultval"] != 4 or rotate["value"] != 4:
         sys.exit("Rotate screen must default ON (value 4)")
@@ -108,11 +120,10 @@ def interact_preset():
     # Orientation naming follows jtframe: "Rotate screen" (status
     # bit 2, default ON) enables the vertical rotation; "Flip
     # Screen" is the game's own DIP (DSWA bit 1, default OFF).
+    # Menu order approved by Syl 2026-12-24 (ids unchanged so
+    # saved settings survive): gameplay, Region right after Demo
+    # Sounds, display group lower, service entries last.
     variables = [
-        {"name": "Rotate screen", "id": 0, "type": "check",
-         "enabled": True, "persist": True, "address": "0xfb000000",
-         "mask": hex((~4) & 0xFFFFFFFF), "defaultval": 4, "value": 4,
-         "valueoff": 0},
         dip("Coin A", 1, 0x30, [("1 Coin/1 Credit", 0x00),
                                 ("1 Coin/2 Credits", 0x10),
                                 ("2 Coins/1 Credit", 0x20),
@@ -124,22 +135,13 @@ def interact_preset():
         dip("Difficulty", 3, 0x300, [("Normal", 0x000), ("Easy", 0x100),
                                      ("Hard", 0x200),
                                      ("Very Hard", 0x300)], 0),
+        dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
+                                 ("4", 0x2000), ("2", 0x3000)], 0),
         dip("Bonus Life", 4, 0xC00,
             [("70k 270k 200k+", 0x000), ("50k 200k 150k+", 0x400),
              ("100k Only", 0x800), ("None", 0xC00)], 0),
-        dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
-                                 ("4", 0x2000), ("2", 0x3000)], 0),
         check("Allow Continue", 6, 15, 0, True),
         check("Demo Sounds", 7, 3, 0, True),
-        dip("Cabinet", 8, 0x1, [("Cocktail", 0), ("Upright", 1)], 1),
-        check("Flip Screen", 9, 1, 2, False),
-        check("Service Mode", 10, 2, 4, False),
-        # DSWB bit 6 (overall bit 14): DIP-switch display. Must be
-        # covered by a real variable -- PocketOS composes the DIP word
-        # from all ones, so an uncovered bit stays 1 and the game
-        # boots into the frozen DIP display screen (hardware,
-        # 2026-12-24). Default off.
-        check("DIP Display", 12, 14, 1 << 14, False),
         # Region mask covers the whole TJUMP byte so the unused
         # jumper bits 19-23 are forced to 0 instead of leaking 1.
         # The 3-bit region jumper has eight combinations but only
@@ -152,6 +154,22 @@ def interact_preset():
         dip("Region", 11, 0xFF0000,
             [("Japan", 0x00000), ("USA (Romstar)", 0x10000),
              ("Europe", 0x20000), ("USA", 0x40000)], 0),
+        dip("Cabinet", 8, 0x1, [("Cocktail", 0), ("Upright", 1)], 1),
+        check("Flip Screen", 9, 1, 2, False),
+        {"name": "Rotate screen", "id": 0, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfb000000",
+         "mask": hex((~4) & 0xFFFFFFFF), "defaultval": 4, "value": 4,
+         "valueoff": 0},
+        # Service Mode (DSWA bit 2, "NORMAL GAME" on the game's own
+        # DIP screen) and DIP Display (DSWB bit 6, overall bit 14)
+        # are two different switches, not the same thing: Service
+        # Mode is the game's test/service switch, DIP Display only
+        # forces the frozen DIP-switch settings screen at boot.
+        # Both stay, default off; DIP Display must be covered by a
+        # real variable or PocketOS composition from all ones leaks
+        # it ON (hardware, 2026-12-24).
+        check("Service Mode", 10, 2, 4, False),
+        check("DIP Display", 12, 14, 1 << 14, False),
         # No grey "Default" seed entry (Syl's standing rule): every
         # used DIP bit is covered above, proven by
         # validate_interact_preset() on every package build.
