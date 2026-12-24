@@ -540,29 +540,36 @@ always_ff @(posedge clk_sys)
 
 logic signed [15:0] mono;
 
-jtframe_mixer #(.W0(16), .WOUT(16)) u_mix_mono(
-    .rst    ( reset        ),
-    .clk    ( clk_sys      ),
-    .cen    ( 1'b1         ),
-    // input signals
-    .ch0    ( opl_sample   ),
-    .ch1    ( 16'd0        ),
-    .ch2    ( 16'd0        ),
-    .ch3    ( 16'd0        ),
-    // gain for each channel in 4.4 fixed point format
-    .gain0  ( opl2_mult    ),
-    .gain1  ( 8'd0         ),
-    .gain2  ( 8'd0         ),
-    .gain3  ( 8'd0         ),
-    .mixed  ( mono         ),
-    .peak   (              )
-);
+// Single-channel equivalent of the jtframe_mixer gain stage that was
+// here (only ch0 was ever driven): mono = saturate16(sample * mult / 16),
+// with mult in 4.4 fixed point. The mixer's combinational
+// multiply-add-saturate chain was the worst remaining timing path on
+// the Pocket part (-3.2 ns at 70 MHz), so the product is registered
+// and saturation happens in the following cycle. That adds one
+// clk_sys cycle of audio latency; sample_valid is delayed by the same
+// two cycles so audio_out still latches the gained value belonging to
+// each OPL2 sample.
+logic signed [23:0] opl_prod;
+logic               opl_sv_d1, opl_sv_d2;
+
+always_ff @(posedge clk_sys) begin
+    opl_prod  <= opl_sample * $signed({1'b0, opl2_mult});
+    opl_sv_d1 <= opl_sv;
+    opl_sv_d2 <= opl_sv_d1;
+    if (reset) begin
+        mono <= mono >>> 1;
+    end else if (opl_prod[23:19] == {5{opl_prod[23]}}) begin
+        mono <= opl_prod[19:4];
+    end else begin
+        mono <= opl_prod[23] ? -16'sd32768 : 16'sd32767;
+    end
+end
 
 // Final sample register: latches the gained sample on each OPL2
 // sample_valid (clk_sys domain), mirroring the original's AUDIO_L
 // sampling convention.
 always @ (posedge clk_sys) begin
-    if ( opl_sv ) begin
+    if ( opl_sv_d2 ) begin
         audio_out <= mono;
     end
 end
