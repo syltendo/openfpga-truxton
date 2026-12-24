@@ -70,6 +70,11 @@ def validate_interact_preset(preset):
         if not var.get("enabled", True) or var["name"] == "Default":
             sys.exit(f"grey/disabled settings entry not allowed: "
                      f"{var['name']}")
+        if var["type"] == "list":
+            names = [opt["name"] for opt in var["options"]]
+            if len(names) != len(set(names)):
+                sys.exit(f"duplicate option names in {var['name']}: "
+                         f"{names}")
     by_name = {var["name"]: var for var in variables}
     rotate = by_name["Rotate screen"]
     if rotate["defaultval"] != 4 or rotate["value"] != 4:
@@ -137,11 +142,16 @@ def interact_preset():
         check("DIP Display", 12, 14, 1 << 14, False),
         # Region mask covers the whole TJUMP byte so the unused
         # jumper bits 19-23 are forced to 0 instead of leaking 1.
+        # The 3-bit region jumper has eight combinations but only
+        # four distinct regions (MAME: Japan 0, USA Romstar 1,
+        # Europe 2/3/6/7, USA 4/5); the Pocket list offers each
+        # region once, at its canonical jumper value, instead of
+        # showing Europe four times and USA twice (Syl, 2026-12-24).
+        # The MRA below keeps all eight jumper combinations, as the
+        # MRA format cannot express a sparse option list.
         dip("Region", 11, 0xFF0000,
             [("Japan", 0x00000), ("USA (Romstar)", 0x10000),
-             ("Europe", 0x20000), ("Europe", 0x30000),
-             ("USA", 0x40000), ("USA", 0x50000),
-             ("Europe", 0x60000), ("Europe", 0x70000)], 0),
+             ("Europe", 0x20000), ("USA", 0x40000)], 0),
         # No grey "Default" seed entry (Syl's standing rule): every
         # used DIP bit is covered above, proven by
         # validate_interact_preset() on every package build.
