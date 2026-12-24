@@ -38,7 +38,7 @@ def dip(name, var_id, mask, options, default):
         "name": name, "id": var_id, "type": "list", "enabled": True,
         "persist": True, "address": "0xfa000000",
         "mask": hex((~mask) & 0xFFFFFFFF),
-        "defaultval": default, "value": 0,
+        "defaultval": default, "value": options[default][1],
         "options": [{"name": n, "value": hex(v)} for n, v in options],
     }
 
@@ -49,7 +49,7 @@ def check(name, var_id, bit, value_on, default_on):
         "persist": True, "address": "0xfa000000",
         "mask": hex((~(1 << bit)) & 0xFFFFFFFF),
         "defaultval": 1 if default_on else 0,
-        "value": value_on, "valueoff": 0 if value_on else (1 << bit),
+        "value": value_on, "value_off": 0 if value_on else (1 << bit),
     }
 
 
@@ -84,6 +84,9 @@ def validate_interact_preset(preset, expected_order, composed,
             if len(names) != len(set(names)):
                 sys.exit(f"duplicate option names in {var['name']}: "
                          f"{names}")
+    for var in variables:
+        if var["type"] == "check" and "value_off" not in var:
+            sys.exit(f"check {var['name']} missing value_off key")
     by_name = {var["name"]: var for var in variables}
     # Menu order Syl approved 2026-12-24: gameplay first, Region
     # right after Demo Sounds, display group lower, service
@@ -107,7 +110,7 @@ def validate_interact_preset(preset, expected_order, composed,
         sys.exit("Flip Screen must default OFF")
     turbo = by_name["Turbo Shot"]
     if (turbo["address"] != "0xfb000000" or turbo["defaultval"] != 0
-            or turbo["value"] != (1 << 13) or turbo["valueoff"] != 0
+            or turbo["value"] != (1 << 13) or turbo["value_off"] != 0
             or not turbo["persist"]):
         sys.exit("Turbo Shot must be a persistent status-bit-13 "
                  "check, Off by default")
@@ -119,9 +122,9 @@ def validate_interact_preset(preset, expected_order, composed,
         mask = int(var["mask"], 16)
         covered |= ~mask & 0xFFFFFFFF
         if var["type"] == "list":
-            selected = var["defaultval"]
+            selected = int(var["options"][var["defaultval"]]["value"], 16)
         else:  # check: defaultval is the on/off state
-            selected = var["value"] if var["defaultval"] else var["valueoff"]
+            selected = var["value"] if var["defaultval"] else var["value_off"]
         word = (word & mask) | selected
     if covered & 0xFFFFFF != 0xFFFFFF:
         sys.exit(f"DIP bits 0-23 not fully covered: {covered:#010x}")
@@ -161,7 +164,7 @@ def truxton_preset():
         {"name": "Turbo Shot", "id": 13, "type": "check",
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
-         "value": 1 << 13, "valueoff": 0},
+         "value": 1 << 13, "value_off": 0},
         dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
                                  ("4", 0x2000), ("2", 0x3000)], 0),
         dip("Bonus Life", 4, 0xC00,
@@ -186,7 +189,7 @@ def truxton_preset():
         {"name": "Rotate screen", "id": 0, "type": "check",
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~4) & 0xFFFFFFFF), "defaultval": 4, "value": 4,
-         "valueoff": 0},
+         "value_off": 0},
         # Service Mode (DSWA bit 2, "NORMAL GAME" on the game's own
         # DIP screen) and DIP Display (DSWB bit 6, overall bit 14)
         # are two different switches, not the same thing: Service
@@ -239,7 +242,7 @@ def outzone_preset():
         {"name": "Turbo Shot", "id": 13, "type": "check",
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
-         "value": 1 << 13, "valueoff": 0},
+         "value": 1 << 13, "value_off": 0},
         dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
                                  ("2", 0x2000), ("1", 0x3000)], 0),
         dip("Bonus Life", 4, 0xC00,
@@ -259,13 +262,13 @@ def outzone_preset():
         {"name": "Rotate screen", "id": 0, "type": "check",
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~4) & 0xFFFFFFFF), "defaultval": 4, "value": 4,
-         "valueoff": 0},
+         "value_off": 0},
         # Service Mode (DSWA bit 2); mask also covers the unused
         # DSWA bit 0 and DSWB bit 15, forced 0 in both states.
         {"name": "Service Mode", "id": 10, "type": "check",
          "enabled": True, "persist": True, "address": "0xfa000000",
          "mask": hex((~(0x8005)) & 0xFFFFFFFF), "defaultval": 0,
-         "value": 4, "valueoff": 0},
+         "value": 4, "value_off": 0},
     ]
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
@@ -316,7 +319,7 @@ def hellfire_preset():
         {"name": "Turbo Shot", "id": 13, "type": "check",
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
-         "value": 1 << 13, "valueoff": 0},
+         "value": 1 << 13, "value_off": 0},
         # Lives follow the upstream MRA / DIP sheet ("Player"
         # 3,1,2,5); MAME lists 3,5,4,2 for the same bits. The
         # default is 3 under both, so only the non-default labels
@@ -349,7 +352,7 @@ def hellfire_preset():
         {"name": "Service Mode", "id": 10, "type": "check",
          "enabled": True, "persist": True, "address": "0xfa000000",
          "mask": hex((~(0x8005)) & 0xFFFFFFFF), "defaultval": 0,
-         "value": 4, "valueoff": 0},
+         "value": 4, "value_off": 0},
     ]
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
@@ -368,8 +371,8 @@ def fireshark_preset():
     # Zone: MOD 0x8055 (vertical + dipflip xor + pcb 5), Flip
     # Screen is DSWA bit 1 ("Screen Rotation" in the upstream
     # MRA), Rotate screen defaults ON. DIP values follow the
-    # upstream MRA; defaults are the MRA's (00,00,00, Region
-    # USA-0). Menu order mirrors the other games: gameplay first,
+    # upstream MRA, except Region defaults to Europe as in
+    # MAME (DSWA=00, DSWB=00, TJUMP=02). Menu order mirrors the other games: gameplay first,
     # Turbo Shot after Difficulty, Region right after Demo
     # Sounds, display group lower, service entry last. The
     # unused DSWA bit 0 is covered by the Service Mode variable's
@@ -395,7 +398,7 @@ def fireshark_preset():
         {"name": "Turbo Shot", "id": 13, "type": "check",
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
-         "value": 1 << 13, "valueoff": 0},
+         "value": 1 << 13, "value_off": 0},
         # "Hero Counts" in the upstream MRA.
         dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
                                  ("4", 0x2000), ("2", 0x3000)], 0),
@@ -412,23 +415,30 @@ def fireshark_preset():
         check("Demo Sounds", 7, 3, 0, True),
         # Region is TJUMP bits 17,18; the mask also covers the
         # unused jumper bits 19-23, forced to 0. Bit 16 is the
-        # separate Territory Notice check below.
+        # separate Territory Notice check below. MAME's names
+        # for the three jumper values are Europe (02, default),
+        # USA (04) and USA (Romstar) (00); the upstream MRA's
+        # USA-0/USA-1 labels hid that the first is Romstar.
         dip("Region", 11, 0xFE0000,
-            [("USA-0", 0x00000), ("Europe", 0x20000),
-             ("USA-1", 0x40000)], 0),
+            [("Europe", 0x20000), ("USA", 0x40000),
+             ("USA (Romstar)", 0x00000)], 0),
+        # Territory Notice is inverted (bit 16 = 0 shows it).
+        # The APF key is value_off, not valueoff: with the wrong
+        # key PocketOS used 0 for both states and the toggle
+        # stayed ON (Syl, 2026-12-24).
         check("Territory Notice", 8, 16, 0, True),
         check("Flip Screen", 9, 1, 2, False),
         {"name": "Rotate screen", "id": 0, "type": "check",
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~4) & 0xFFFFFFFF), "defaultval": 4, "value": 4,
-         "valueoff": 0},
+         "value_off": 0},
         # Service Mode (DSWA bit 2, "Test Mode" in the upstream
         # MRA); mask also covers the unused DSWA bit 0, forced 0
         # in both states.
         {"name": "Service Mode", "id": 10, "type": "check",
          "enabled": True, "persist": True, "address": "0xfa000000",
          "mask": hex((~(0x0005)) & 0xFFFFFFFF), "defaultval": 0,
-         "value": 4, "valueoff": 0},
+         "value": 4, "value_off": 0},
     ]
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
@@ -438,7 +448,7 @@ def fireshark_preset():
          "Bonus Life", "Allow Continue", "No Death/Stop Mode",
          "Demo Sounds", "Region", "Territory Notice",
          "Flip Screen", "Rotate screen", "Service Mode"],
-        0x000000)  # DSWA=00 DSWB=00 TJUMP=00 (USA-0)
+        0x020000)  # DSWA=00 DSWB=00 TJUMP=02 (Europe)
     return preset
 
 
@@ -657,7 +667,7 @@ MRA_FIRESHARK = """<misterromdescription>
     <rotation>Vertical (CW)</rotation>
     <region>World</region>
 
-    <switches default="00,00,00,00,00,00,00,00">
+    <switches default="00,00,02,00,00,00,00,00">
         <dip name="Screen Rotation" bits="1" ids="Off,On"/>
         <dip name="Test Mode" bits="2" ids="Off,On"/>
         <dip name="Advertise Sound" bits="3" ids="On,Off"/>
@@ -669,7 +679,7 @@ MRA_FIRESHARK = """<misterromdescription>
         <dip name="No Death/Stop Mode" bits="14" ids="Off,On"/>
         <dip name="Continue Play" bits="15" ids="Yes,No"/>
         <dip name="Territory Notice" bits="16" ids="Yes,No"/>
-        <dip name="Region" bits="17,18" ids="USA-0,Europe,USA-1"/>
+        <dip name="Region" bits="17,18" ids="USA (Romstar),Europe,USA"/>
     </switches>
 
     <buttons names="Shot,Bomb,-,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
