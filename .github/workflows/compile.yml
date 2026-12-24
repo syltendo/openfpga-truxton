@@ -52,6 +52,7 @@ jobs:
             syn/compile.log
             syn/output_files/*.rpt
             syn/output_files/*.summary
+            syn/output_files/*.txt
             syn/output_files/*.rbf
           if-no-files-found: warn
           retention-days: 14

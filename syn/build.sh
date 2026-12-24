@@ -15,3 +15,4 @@ export PATH="$QUARTUS_BIN:$PATH"
 cp ../src/shared/fx68k/microrom.mem ../src/shared/fx68k/nanorom.mem .
 
 quartus_sh --flow compile pocket -c pocket
+quartus_sta -t timing_report.tcl
