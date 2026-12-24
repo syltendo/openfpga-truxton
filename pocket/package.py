@@ -267,8 +267,10 @@ def main():
         "data_path": "",
         "data_slots": [{"id": 1, "filename": "truxton.rom"}],
         "memory_writes": [
-            # MOD: vertical screen, unity game volume
-            {"address": "0xf9000000", "data": "0x8001"},
+            # MOD: vertical screen + dipflip_xor (bit 2, rotation
+            # sense: without it the upright image is upside down,
+            # hardware 2026-12-24), unity game volume
+            {"address": "0xf9000000", "data": "0x8005"},
             # Button map: Shot on B, Bomb on A
             {"address": "0xfc000000", "data": "0xFFFF01"},
         ],

@@ -221,7 +221,12 @@ jtframe_pocket_base #(
     .core_mod     ( core_mod     ),
     .game_vol     (              ),
     .black_frame  ( 2'b00        ),
-    .rotate       ( {1'b0, core_mod[0]} ),  // vertical bit from MOD; sense = Jalon 4
+    // rotate[0] = vertical (MOD bit 0); rotate[1] = rotation sense,
+    // jtframe semantics: Flip Screen DIP (DSWA bit 1) XOR MOD bit 2
+    // (dipflip_xor). MOD 0x8005 sets the xor so the upright image is
+    // not upside down (hardware 2026-12-24: sense 0 gave a 180-degree
+    // flipped picture, Pocket held upside down to read the DIP screen).
+    .rotate       ( {dipsw[1] ^ core_mod[2], core_mod[0]} ),
     .dipsw        ( dipsw        ),
     // prog_we: one-cycle pulse when a 4-byte download word completes
     // (see prog_we_pulse above). Neither the ROM-session level nor the
