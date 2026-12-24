@@ -385,10 +385,13 @@ def fireshark_preset():
                                 ("1 Coin/3 Credits", 0x40),
                                 ("1 Coin/4 Credits", 0x80),
                                 ("1 Coin/6 Credits", 0xC0)], 0),
-        # Rank letters as in the upstream MRA (B factory); no
-        # invented Normal/Easy labels.
-        dip("Difficulty", 3, 0x300, [("B", 0x000), ("A", 0x100),
-                                     ("C", 0x200), ("D", 0x300)], 0),
+        # Official DIP-sheet rank names (Syl, 2026-12-24: plain
+        # letters were not understandable): B Normal (factory),
+        # A Easy, C Difficult, D More Difficult.
+        dip("Difficulty", 3, 0x300,
+            [("B (Normal)", 0x000), ("A (Easy)", 0x100),
+             ("C (Difficult)", 0x200),
+             ("D (More Difficult)", 0x300)], 0),
         {"name": "Turbo Shot", "id": 13, "type": "check",
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
@@ -660,7 +663,7 @@ MRA_FIRESHARK = """<misterromdescription>
         <dip name="Advertise Sound" bits="3" ids="On,Off"/>
         <dip name="Coin A" bits="4,5" ids="1/1,2/1,3/1,4/1"/>
         <dip name="Coin B" bits="6,7" ids="1/2,1/3,1/4,1/6"/>
-        <dip name="Difficulty" bits="8,9" ids="B,A,C,D"/>
+        <dip name="Difficulty" bits="8,9" ids="B (Normal),A (Easy),C (Difficult),D (More Difficult)"/>
         <dip name="Extend" bits="10,11" ids="70k/200k,50k/150k,100k,None"/>
         <dip name="Hero Counts" bits="12,13" ids="3,5,4,2"/>
         <dip name="No Death/Stop Mode" bits="14" ids="Off,On"/>
