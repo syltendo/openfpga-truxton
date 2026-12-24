@@ -26,7 +26,7 @@ import zipfile
 PLATFORM = "toaplan1"
 CORE = "syltendo.Toaplan V1"
 VERSION = "0.1.0"
-DATE = "2026-12-24"
+DATE = "2026-12-25"
 
 
 def dumps(obj):
@@ -366,7 +366,7 @@ def hellfire_preset():
     return preset
 
 
-def fireshark_preset():
+def fireshark_preset(variant="main"):
     # Fire Shark (TP-017, pcb 5) is vertical like Truxton/Out
     # Zone: MOD 0x8055 (vertical + dipflip xor + pcb 5), Flip
     # Screen is DSWA bit 1 ("Screen Rotation" in the upstream
@@ -377,17 +377,65 @@ def fireshark_preset():
     # Sounds, display group lower, service entry last. The
     # unused DSWA bit 0 is covered by the Service Mode variable's
     # mask so it cannot leak 1; no grey Default entry.
-    variables = [
+    # Alternatives (Syl, 2026-12-24, curated five): Same! Same!
+    # Same! 2P/1P, Fire Shark Korea easier/harder, Jiao! Jiao!
+    # Jiao! China. Same board/layout/MOD; only the TJUMP byte
+    # (and, on the 1P set, Cabinet and the absent coin DIPs)
+    # differs, per MAME's toaplan1 definitions.
+    variables = []
+    if variant != "cabinet":
         # Coinage differs from Truxton: Coin A counts coins per
         # credit, Coin B credits per coin (upstream MRA ids).
-        dip("Coin A", 1, 0x30, [("1 Coin/1 Credit", 0x00),
-                                ("2 Coins/1 Credit", 0x10),
-                                ("3 Coins/1 Credit", 0x20),
-                                ("4 Coins/1 Credit", 0x30)], 0),
-        dip("Coin B", 2, 0xC0, [("1 Coin/2 Credits", 0x00),
-                                ("1 Coin/3 Credits", 0x40),
-                                ("1 Coin/4 Credits", 0x80),
-                                ("1 Coin/6 Credits", 0xC0)], 0),
+        variables += [
+            dip("Coin A", 1, 0x30, [("1 Coin/1 Credit", 0x00),
+                                    ("2 Coins/1 Credit", 0x10),
+                                    ("3 Coins/1 Credit", 0x20),
+                                    ("4 Coins/1 Credit", 0x30)], 0),
+            dip("Coin B", 2, 0xC0, [("1 Coin/2 Credits", 0x00),
+                                    ("1 Coin/3 Credits", 0x40),
+                                    ("1 Coin/4 Credits", 0x80),
+                                    ("1 Coin/6 Credits", 0xC0)], 0),
+        ]
+    if variant == "main":
+        region_vars = [
+            dip("Region", 11, 0xFE0000,
+                [("Europe", 0x20000), ("USA", 0x40000),
+                 ("USA (Romstar)", 0x00000)], 0),
+            # Territory Notice is inverted (bit 16 = 0 shows it).
+            # The APF key is value_off, not valueoff: with the
+            # wrong key PocketOS used 0 for both states and the
+            # toggle stayed ON (Syl, 2026-12-24).
+            check("Territory Notice", 8, 16, 0, True),
+        ]
+    elif variant == "territory":
+        # Same 2P / Korea sets: no Region jumper; Territory
+        # Notice is TJUMP bits 16,17 (0 = show, 3 = hide in
+        # MAME). Mask covers the whole TJUMP byte.
+        region_vars = [
+            {"name": "Territory Notice", "id": 8, "type": "check",
+             "enabled": True, "persist": True,
+             "address": "0xfa000000",
+             "mask": hex((~0xFF0000) & 0xFFFFFFFF),
+             "defaultval": 1, "value": 0, "value_off": 0x30000},
+        ]
+    elif variant == "cabinet":
+        # Same 1P set: Cabinet is DSWA bit 0 (Upright default),
+        # no coin DIPs (DSWA bits 4-7 unknown) and no TJUMP use;
+        # the Cabinet mask covers those unused bits so they are
+        # forced to 0 instead of leaking 1.
+        region_vars = [
+            dip("Cabinet", 8, 0xFF00F1,
+                [("Cocktail", 0), ("Upright", 1)], 1),
+        ]
+    else:  # coinage: Jiao! Jiao! Jiao! (China)
+        # TJUMP bit 16 selects the coinage table (MAME "Coinage
+        # Style", Same default); mask covers the TJUMP byte.
+        region_vars = [
+            dip("Coinage Style", 11, 0xFF0000,
+                [("Same! Same! Same!", 0x00000),
+                 ("Fire Shark", 0x10000)], 0),
+        ]
+    variables += [
         # Official DIP-sheet rank names (Syl, 2026-12-24: plain
         # letters were not understandable): B Normal (factory),
         # A Easy, C Difficult, D More Difficult.
@@ -419,14 +467,7 @@ def fireshark_preset():
         # for the three jumper values are Europe (02, default),
         # USA (04) and USA (Romstar) (00); the upstream MRA's
         # USA-0/USA-1 labels hid that the first is Romstar.
-        dip("Region", 11, 0xFE0000,
-            [("Europe", 0x20000), ("USA", 0x40000),
-             ("USA (Romstar)", 0x00000)], 0),
-        # Territory Notice is inverted (bit 16 = 0 shows it).
-        # The APF key is value_off, not valueoff: with the wrong
-        # key PocketOS used 0 for both states and the toggle
-        # stayed ON (Syl, 2026-12-24).
-        check("Territory Notice", 8, 16, 0, True),
+        ] + region_vars + [
         check("Flip Screen", 9, 1, 2, False),
         {"name": "Rotate screen", "id": 0, "type": "check",
          "enabled": True, "persist": True, "address": "0xfb000000",
@@ -437,18 +478,27 @@ def fireshark_preset():
         # in both states.
         {"name": "Service Mode", "id": 10, "type": "check",
          "enabled": True, "persist": True, "address": "0xfa000000",
-         "mask": hex((~(0x0005)) & 0xFFFFFFFF), "defaultval": 0,
-         "value": 4, "value_off": 0},
+         # Cabinet variant: bit 0 is Cabinet, not unused.
+         "mask": hex((~(0x0004 if variant == "cabinet"
+                        else 0x0005)) & 0xFFFFFFFF),
+         "defaultval": 0, "value": 4, "value_off": 0},
     ]
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
-    validate_interact_preset(
-        preset,
-        ["Coin A", "Coin B", "Difficulty", "Turbo Shot", "Lives",
-         "Bonus Life", "Allow Continue", "No Death/Stop Mode",
-         "Demo Sounds", "Region", "Territory Notice",
-         "Flip Screen", "Rotate screen", "Service Mode"],
-        0x020000)  # DSWA=00 DSWB=00 TJUMP=02 (Europe)
+    base = ["Difficulty", "Turbo Shot", "Lives", "Bonus Life",
+            "Allow Continue", "No Death/Stop Mode", "Demo Sounds"]
+    tail = ["Flip Screen", "Rotate screen", "Service Mode"]
+    orders = {
+        "main": (["Coin A", "Coin B"] + base +
+                 ["Region", "Territory Notice"] + tail, 0x020000),
+        "territory": (["Coin A", "Coin B"] + base +
+                      ["Territory Notice"] + tail, 0x000000),
+        "cabinet": (base + ["Cabinet"] + tail, 0x000001),
+        "coinage": (["Coin A", "Coin B"] + base +
+                    ["Coinage Style"] + tail, 0x000000),
+    }
+    order, composed = orders[variant]
+    validate_interact_preset(preset, order, composed)
     return preset
 
 
@@ -726,6 +776,133 @@ MRA_FIRESHARK = """<misterromdescription>
 </misterromdescription>
 """
 
+def fireshark_mra(name, setname, region, players, variant,
+                  main1, main2, pad):
+    """Alternative Fire Shark set MRA (Syl's curated five).
+
+    Same layout as MRA_FIRESHARK; only the program parts, the
+    pad after the first interleave (Korea program parts are 64K
+    instead of 32K, so the pad is 0x20000 instead of 0x30000;
+    total size unchanged) and the TJUMP/Cabinet switches differ.
+    Part names are the merged fireshrk.zip basenames; readers
+    match by CRC.
+    """
+    switches = {
+        "territory": (
+            "00,00,00,00,00,00,00,00",
+            '<dip name="Territory Notice" bits="16,17" '
+            'ids="Yes,Yes,Yes,No"/>'),
+        "cabinet": (
+            "01,00,00,00,00,00,00,00",
+            '<dip name="Cabinet" bits="0" ids="Cocktail,Upright"/>'),
+        "coinage": (
+            "00,00,00,00,00,00,00,00",
+            '<dip name="Coinage Style" bits="16" '
+            'ids="Same,Fire Shark"/>'),
+    }
+    default, extra = switches[variant]
+    coin_dips = "" if variant == "cabinet" else """
+        <dip name="Coin A" bits="4,5" ids="1/1,2/1,3/1,4/1"/>
+        <dip name="Coin B" bits="6,7" ids="1/2,1/3,1/4,1/6"/>"""
+    return f"""<misterromdescription>
+    <name>{name}</name>
+    <setname>{setname}</setname>
+    <rbf>toaplan1</rbf>
+    <mameversion>0254</mameversion>
+    <year>1989</year>
+    <manufacturer>Toaplan</manufacturer>
+    <players>{players}</players>
+    <joystick>8-way</joystick>
+    <rotation>Vertical (CW)</rotation>
+    <region>{region}</region>
+
+    <switches default="{default}">{coin_dips}
+        <dip name="Screen Rotation" bits="1" ids="Off,On"/>
+        <dip name="Test Mode" bits="2" ids="Off,On"/>
+        <dip name="Advertise Sound" bits="3" ids="On,Off"/>
+        <dip name="Difficulty" bits="8,9" ids="B (Normal),A (Easy),C (Difficult),D (More Difficult)"/>
+        <dip name="Extend" bits="10,11" ids="70k/200k,50k/150k,100k,None"/>
+        <dip name="Hero Counts" bits="12,13" ids="3,5,4,2"/>
+        <dip name="No Death/Stop Mode" bits="14" ids="Off,On"/>
+        <dip name="Continue Play" bits="15" ids="Yes,No"/>
+        {extra}
+    </switches>
+
+    <buttons names="Shot,Bomb,-,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
+
+    <rom index="1">
+        <part>05</part>
+    </rom>
+
+    <rom index="0" zip="{setname}.zip" md5="None">
+        <!-- maincpu - starts at 0x0 -->
+        <interleave output="16">
+            <part name="{main1[0][0]}" crc="{main1[0][1]}" map="01"/>
+            <part name="{main1[1][0]}" crc="{main1[1][1]}" map="10"/>
+        </interleave>
+        <part repeat="{pad}"> FF</part>
+        <interleave output="16">
+            <part name="{main2[0][0]}" crc="{main2[0][1]}" map="01"/>
+            <part name="{main2[1][0]}" crc="{main2[1][1]}" map="10"/>
+        </interleave>
+
+        <!-- gfx1 - starts at 0x80000 -->
+        <interleave output="32">
+            <part name="o17_05.12j" crc="565315f8" map="0001"/>
+            <part name="o17_06.13j" crc="95262d4c" map="0010"/>
+            <part name="o17_07.12l" crc="4c4b735c" map="0100"/>
+            <part name="o17_08.13l" crc="95c6586c" map="1000"/>
+        </interleave>
+        <part repeat="0x80000"> FF</part>
+
+        <!-- gfx2 - starts at 0x180000 -->
+        <interleave output="32">
+            <part name="o17_01.1d" crc="ea12e491" map="0001"/>
+            <part name="o17_02.3d" crc="32a13a9f" map="0010"/>
+            <part name="o17_03.5d" crc="68723dc9" map="0100"/>
+            <part name="o17_04.7d" crc="fe0ecb13" map="1000"/>
+        </interleave>
+        <part repeat="0x80000"> FF</part>
+
+        <!-- audiocpu - starts at 0x280000 -->
+        <part name="hd647180_tp-017.8m" crc="43523032"/>
+
+        <!-- Total 0x288000 bytes -->
+    </rom>
+</misterromdescription>
+"""
+
+
+# Parent second program pair, shared by every alternative
+# except the Same 1P set.
+_FS_MAIN2 = [("o17_11ii.7j", "6beac378"), ("o17_12ii.7l", "6adb6eb5")]
+MRA_SAMESAME2 = fireshark_mra(
+    "Same! Same! Same! (2P set)", "samesame2", "Japan", 2,
+    "territory",
+    [("o17_09x.8j", "3472e03e"), ("o17_10x.8l", "a3ac49b5")],
+    _FS_MAIN2, "0x30000")
+MRA_SAMESAME = fireshark_mra(
+    "Same! Same! Same! (1P set)", "samesame", "Japan", 1,
+    "cabinet",
+    [("o17_09.8j", "3f69e437"), ("o17_10.8l", "4e723e0a")],
+    [("o17_11.7j", "be07d101"), ("o17_12.7l", "ef698811")],
+    "0x30000")
+MRA_FIRESHARKD = fireshark_mra(
+    "Fire Shark (Korea, set 1, easier)", "fireshrkd", "Korea", 2,
+    "territory",
+    [("o17_09dyn.8j", "e25eee27"), ("o17_10dyn.8l", "c4c58cf6")],
+    _FS_MAIN2, "0x20000")
+MRA_FIRESHARKDH = fireshark_mra(
+    "Fire Shark (Korea, set 2, harder)", "fireshrkdh", "Korea", 2,
+    "territory",
+    [("o17_09dyh.8j", "7b4c14dd"), ("o17_10dyh.8l", "a3f159f9")],
+    _FS_MAIN2, "0x20000")
+MRA_SAMESAMECN = fireshark_mra(
+    "Jiao! Jiao! Jiao! (China, 2P set)", "samesamecn", "China", 2,
+    "coinage",
+    [("o17-09-h2.8j", "fc8c2420"), ("o17-10-h2.8l", "cc0ffbeb")],
+    _FS_MAIN2, "0x30000")
+
 VIDEO = {
     "video": {
         "magic": "APF_VER_1",
@@ -811,7 +988,8 @@ def main():
             "platform_ids": [PLATFORM], "shortname": "Toaplan V1",
             "description": "Toaplan V1 arcade games (Truxton / "
                            "Tatsujin, Out Zone, Hellfire, Fire "
-                           "Shark) for the "
+                           "Shark, with Same! Same! Same!, Korea and China "
+                           "alternatives) for the "
                            "Analogue "
                            "Pocket, a Pocket port of Erin Olafson's "
                            "(va7deo) MiSTer core, built on Jotego's "
@@ -871,13 +1049,36 @@ def main():
     # core input.json keeps Shot/Bomb)
     games = [
         ("Truxton - Tatsujin", "truxton.rom", "0x8045", MRA,
-         truxton_preset, INPUT),
+         truxton_preset, INPUT, ""),
         ("Out Zone", "outzone.rom", "0x8025", MRA_OUTZONE,
-         outzone_preset, INPUT),
+         outzone_preset, INPUT, ""),
         ("Hellfire", "hellfire.rom", "0x8030", MRA_HELLFIRE,
-         hellfire_preset, INPUT_HELLFIRE),
+         hellfire_preset, INPUT_HELLFIRE, ""),
         ("Fire Shark", "fireshrk.rom", "0x8055", MRA_FIRESHARK,
-         fireshark_preset, INPUT),
+         fireshark_preset, INPUT, ""),
+        # Fire Shark alternatives (Syl's curated five,
+        # 2026-12-24): same MOD 0x8055, mirrored presets under
+        # _alternatives/ like Salamander's version J.
+        ("Same! Same! Same! (2P)", "samesame2.rom", "0x8055",
+         MRA_SAMESAME2,
+         lambda: fireshark_preset("territory"), INPUT,
+         "_alternatives/"),
+        ("Same! Same! Same! (1P)", "samesame.rom", "0x8055",
+         MRA_SAMESAME,
+         lambda: fireshark_preset("cabinet"), INPUT,
+         "_alternatives/"),
+        ("Fire Shark (Korea, easier)", "fireshrkd.rom", "0x8055",
+         MRA_FIRESHARKD,
+         lambda: fireshark_preset("territory"), INPUT,
+         "_alternatives/"),
+        ("Fire Shark (Korea, harder)", "fireshrkdh.rom", "0x8055",
+         MRA_FIRESHARKDH,
+         lambda: fireshark_preset("territory"), INPUT,
+         "_alternatives/"),
+        ("Jiao! Jiao! Jiao! (China)", "samesamecn.rom", "0x8055",
+         MRA_SAMESAMECN,
+         lambda: fireshark_preset("coinage"), INPUT,
+         "_alternatives/"),
     ]
     platform_json = {"platform": {"category": "Arcade Multi",
                                   "name": "Toaplan V1", "year": 1988,
@@ -893,7 +1094,10 @@ def main():
         "instance JSONs: truxton.rom 2,113,536 bytes (0x204000),\n"
         "outzone.rom 2,129,920 bytes (0x208000),\n"
         "hellfire.rom 2,129,920 bytes (0x208000),\n"
-        "fireshrk.rom 2,654,208 bytes (0x288000).\n"
+        "fireshrk.rom 2,654,208 bytes (0x288000), and the Fire\n"
+        "Shark alternatives samesame2.rom, samesame.rom,\n"
+        "fireshrkd.rom, fireshrkdh.rom, samesamecn.rom,\n"
+        "2,654,208 bytes each.\n"
         "No ROM is included in this package.\n")
     license_text = (
         "Toaplan V1 Pocket core -- prototype.\n\n"
@@ -917,13 +1121,14 @@ def main():
         f"Cores/{CORE}/video.json": dumps(VIDEO).encode(),
         f"Platforms/{PLATFORM}.json": dumps(platform_json).encode(),
     }
-    for name, rom, mod, mra, preset_fn, input_preset in games:
-        files[f"Assets/{PLATFORM}/{CORE}/{name}.json"] = \
+    for name, rom, mod, mra, preset_fn, input_preset, sub in games:
+        files[f"Assets/{PLATFORM}/{CORE}/{sub}{name}.json"] = \
             dumps(instance(rom, mod)).encode()
-        files[f"Assets/{PLATFORM}/{CORE}/{name}.mra"] = mra.encode()
-        files[f"Presets/{CORE}/Input/{PLATFORM}/{CORE}/{name}.json"] = \
+        files[f"Assets/{PLATFORM}/{CORE}/{sub}{name}.mra"] = \
+            mra.encode()
+        files[f"Presets/{CORE}/Input/{PLATFORM}/{CORE}/{sub}{name}.json"] = \
             dumps(input_preset).encode()
-        files[f"Presets/{CORE}/Interact/{PLATFORM}/{CORE}/{name}.json"] = \
+        files[f"Presets/{CORE}/Interact/{PLATFORM}/{CORE}/{sub}{name}.json"] = \
             dumps(preset_fn()).encode()
     for name, blob in files.items():
         if name.endswith(".rom"):
