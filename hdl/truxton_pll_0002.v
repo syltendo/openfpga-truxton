@@ -10,8 +10,8 @@
 //                                        ratio; solution N=33, M=280,
 //                                        VCO 630 MHz, C=9)
 //   outclk_0             : 70.000000 MHz, phase 0 ps     (clk_sys)
-//   outclk_1             : 70.000000 MHz, phase -3571 ps (SDRAM_CLK,
-//                                        -90 deg, as in the original)
+//   outclk_1             : 70.000000 MHz, phase -4762 ps (SDRAM_CLK,
+//                                        -120 deg; see truxton_pll.v)
 //============================================================================
 `timescale 1ns/10ps
 module truxton_pll_0002(
@@ -41,7 +41,7 @@ module truxton_pll_0002(
         .phase_shift0("0 ps"),
         .duty_cycle0(50),
         .output_clock_frequency1("70.000000 MHz"),
-        .phase_shift1("-3571 ps"),
+        .phase_shift1("-4762 ps"),
         .duty_cycle1(50),
         .output_clock_frequency2("0 MHz"),
         .phase_shift2("0 ps"),

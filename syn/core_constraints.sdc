@@ -34,7 +34,7 @@ set_multicycle_path -start -setup -from [get_keepers {*|excUnit|alu|oper[*]}] -t
 set_multicycle_path -start -hold  -from [get_keepers {*|excUnit|alu|oper[*]}] -to [get_keepers {*|excUnit|alu|pswCcr[*]}] 1
 
 # ---------------------------------------------------------------------
-# SDRAM read-data capture. dram_clk is the game clock shifted -90 deg,
+# SDRAM read-data capture. dram_clk is the game clock shifted -120 deg,
 # so STA's default setup edge is only a quarter period after the SDRAM
 # launches read data. The controller state machine captures each burst
 # word on the following game-clock edge (first_word/read_done), giving
