@@ -142,6 +142,10 @@ def validate_interact_preset(preset, expected_order, composed,
     for var in variables:
         if "Territory" in var["name"]:
             sys.exit(f"Region label must be uniform: {var['name']}")
+        for opt in var.get("options", []):
+            if opt["name"] in ("USA-0", "USA-1"):
+                sys.exit(f"Region option must be descriptive: "
+                         f"{opt['name']}")
         if var["name"] in ("No Hit", "No Death Mode",
                            "No Death/Stop Mode", "Invulnerability"):
             sys.exit(f"Invincibility label must be uniform: "
@@ -940,7 +944,10 @@ def rallybike_preset():
     # players share one controller, turn-based). Region is
     # DSWB bits 12,13; DSWB bits 10,11 and the whole TJUMP byte
     # are unused and covered by the Region mask. Defaults
-    # follow the upstream MRA (DSWA=01, DSWB=00).
+    # follow the upstream MRA (DSWA=01, DSWB=00). The two USA
+    # regions are Taito America (01) and Romstar (11) per MAME;
+    # the upstream USA/USA-1 labels said nothing (Syl,
+    # 2026-12-25).
     variables = [
         dip("Coin A", 1, 0x30, [("1 Coin/1 Credit", 0x00),
                                 ("2 Coins/1 Credit", 0x10),
@@ -955,8 +962,8 @@ def rallybike_preset():
         check("DIP Display", 12, 14, 1 << 14, False),
         check("Demo Sounds", 7, 3, 0, True),
         dip("Region", 11, 0xFF3C00,
-            [("Japan", 0x0000), ("USA", 0x1000),
-             ("Europe", 0x2000), ("USA-1", 0x3000)], 0),
+            [("Japan", 0x0000), ("USA (Taito America)", 0x1000),
+             ("Europe", 0x2000), ("USA (Romstar)", 0x3000)], 0),
         dip("Cabinet", 8, 0x0001,
             [("Cocktail", 0), ("Upright", 1)], 1),
         check("Flip Screen", 9, 1, 2, False),
@@ -1694,7 +1701,7 @@ MRA_RALLYBIKE = """<misterromdescription>
         <dip name="Coin A" bits="4,5" ids="1/1,2/1,1/2,3/1,2/1,4/1,2/3"/>
         <dip name="Coin B" bits="6,7" ids="1/1,1/2,1/2,1/3,2/1,1/4,2/3,1/6"/>
         <dip name="Difficulty" bits="8,9" ids="Normal (default),Easy,Hard,Very Hard"/>
-        <dip name="Region" bits="12,13" ids="Japan,USA,Europe,USA-1"/>
+        <dip name="Region" bits="12,13" ids="Japan,USA (Taito America),Europe,USA (Romstar)"/>
         <dip name="Dip-Switch Display" bits="14" ids="Off,On"/>
         <dip name="Continue Play" bits="15" ids="Yes,No"/>
     </switches>
