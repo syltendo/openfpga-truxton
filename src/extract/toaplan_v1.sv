@@ -43,6 +43,9 @@ module toaplan_v1
     // at the main RAM below.
     input  wire [2:0]  start_stage,
     input  wire [1:0]  start_loop,
+    // Zero Wing Disable Red Flash (Syl, 2026-12-25): persistent
+    // status bit 19; only pcb 0 uses it. See zerowing_flash.v.
+    input  wire        disable_red_flash,
 
     // Download interface (regenerated ioctl, byte-wide)
     input  wire        ioctl_download,
@@ -735,6 +738,21 @@ end
 reg [15:0] scroll_x [3:0];
 reg [15:0] scroll_y [3:0];
 
+// Zero Wing red kill flash (Syl, 2026-12-25): the game adds
+// 0x8000 to layer 1's Y scroll for one frame on every kill,
+// showing the red half of the layer. With Disable Red Flash on,
+// zerowing_flash clears that bit on the write so the red half
+// is never shown; off (default) is the original behaviour.
+wire [15:0] scroll_value;
+zerowing_flash u_zerowing_flash(
+    .disable_flash ( disable_red_flash ),
+    .pcb           ( pcb               ),
+    .layer         ( cpu_a[3:2]        ),
+    .is_y          ( cpu_a[1]          ),
+    .scroll_value  ( cpu_dout          ),
+    .filtered      ( scroll_value      )
+);
+
 reg [15:0] scroll_x_latch [3:0];
 reg [15:0] scroll_y_latch [3:0];
 
@@ -787,9 +805,9 @@ always @ (posedge clk_sys) begin
             // x layer values are even addresses
             if ( scroll_cs ) begin
                 if ( cpu_a[1] == 0 ) begin
-                    scroll_x[ cpu_a[3:2] ] <= cpu_dout[15:7];
+                    scroll_x[ cpu_a[3:2] ] <= scroll_value[15:7];
                 end else begin
-                    scroll_y[ cpu_a[3:2] ] <= cpu_dout[15:7];
+                    scroll_y[ cpu_a[3:2] ] <= scroll_value[15:7];
                 end
             end
             // offset needs to be auto-incremented

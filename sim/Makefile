@@ -55,6 +55,7 @@ ORIG_SRCS := $(REPO)/src/orig/opl2_pkg.sv $(SHARED) $(BENCH) \
 	$(SIM)/screen_rotate_stub.v
 
 EXTR_SRCS := $(REPO)/src/extract/opl2_pkg.sv $(SHARED) $(BENCH) \
+	$(REPO)/hdl/zerowing_flash.v \
 	$(REPO)/src/extract/toaplan_v1.sv \
 	$(SIM)/truxton_test_top.sv \
 	$(SIM)/ioctl_pump.v \

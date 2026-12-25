@@ -106,6 +106,7 @@ toaplan_v1 u_core
     .pause_request(1'b0),
     .start_stage(3'd0),
     .start_loop(2'd0),
+    .disable_red_flash(1'b0),
 
     .ioctl_download(ioctl_download),
     .ioctl_wr(ioctl_wr),

@@ -164,6 +164,20 @@ def validate_interact_preset(preset, expected_order, composed,
             or not turbo["persist"]):
         sys.exit("Turbo Shot must be a persistent status-bit-13 "
                  "check, Off by default")
+    # Zero Wing Disable Red Flash (Syl, 2026-12-25): persistent
+    # status-bit-19 check, Off by default (original red kill
+    # flash). Only the two Zero Wing presets carry it; on the
+    # other games the bit leaks 1 from PocketOS composition and
+    # is inert (the HDL filter gates on pcb 0).
+    if "Disable Red Flash" in by_name:
+        flash = by_name["Disable Red Flash"]
+        if (flash["address"] != "0xfb000000"
+                or flash["defaultval"] != 0
+                or flash["value"] != (1 << 19)
+                or flash["value_off"] != 0
+                or not flash["persist"]):
+            sys.exit("Disable Red Flash must be a persistent "
+                     "status-bit-19 check, Off by default")
     # Truxton Start Stage / Start Loop (Syl, 2026-12-25): status
     # bits 16:14 / 18:17, non-persistent, Stage 1 / Loop 1 by
     # default. Only Truxton carries them for now.
@@ -491,6 +505,17 @@ def zerowing_preset(variant="main"):
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
          "value": 1 << 13, "value_off": 0},
+        # Disable Red Flash (Syl, 2026-12-25): both arcade sets
+        # flash the screen solid red for one frame on every
+        # kill (layer 1 Y scroll +0x8000, ROM 0x186). Persistent
+        # status bit 19, Off by default so the original effect
+        # stays; On clears the flash bit in the HDL
+        # (zerowing_flash) without rebooting. Right after Turbo
+        # Shot, like Truxton's Start Stage/Loop.
+        {"name": "Disable Red Flash", "id": 19, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfb000000",
+         "mask": hex((~(1 << 19)) & 0xFFFFFFFF), "defaultval": 0,
+         "value": 1 << 19, "value_off": 0},
         dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
                                  ("4", 0x2000), ("2", 0x3000)], 0),
         # "Extend" in the upstream MRA; Bonus Life for menu
@@ -538,7 +563,8 @@ def zerowing_preset(variant="main"):
         validate_interact_preset(
             preset,
             ["Coin A", "Coin B", "Difficulty", "Turbo Shot",
-             "Lives", "Bonus Life", "Allow Continue",
+             "Disable Red Flash", "Lives", "Bonus Life",
+             "Allow Continue",
              "No Death Mode", "Demo Sounds", "Region", "Cabinet",
              "Flip Screen", "Service Mode"],
             0x000001,  # DSWA=01 DSWB=00 TJUMP=00 (Japan, Upright)
@@ -547,7 +573,8 @@ def zerowing_preset(variant="main"):
         validate_interact_preset(
             preset,
             ["Coin A", "Coin B", "Difficulty", "Turbo Shot",
-             "Lives", "Bonus Life", "No Death Mode",
+             "Disable Red Flash", "Lives", "Bonus Life",
+             "No Death Mode",
              "Demo Sounds", "Region", "Flip Screen",
              "Service Mode"],
             0x000000,  # DSWA=00 DSWB=00 TJUMP=00 (USA)

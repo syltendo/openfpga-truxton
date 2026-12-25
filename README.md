@@ -40,6 +40,10 @@ Hellfire and Zero Wing are horizontal: Shot on B, Shot Direction
 Zero Wing also has a (1P) alternative (alternating players,
 checkpoints, Cabinet and Allow Continue settings, Region
 Japan/USA/Europe), next to the five Fire Shark alternatives.
+Both Zero Wing sets have a persistent **Disable Red Flash**
+setting after Turbo Shot (Off by default): the arcade game
+flashes the screen solid red for one frame on every kill, and
+turning the setting on removes that flash without rebooting.
 No ROMs are included and there is no release yet.
 
 Layout:

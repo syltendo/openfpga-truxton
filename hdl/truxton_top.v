@@ -457,6 +457,10 @@ toaplan_v1 u_core(
     // 2026-12-25: Stage alone must not appear to do nothing).
     .start_stage    ( status[16:14]  ),
     .start_loop     ( status[18:17]  ),
+    // Zero Wing Disable Red Flash: persistent status bit 19,
+    // right after the Truxton Stage/Loop field; toggling it
+    // does not reboot (free status bit, like Turbo Shot).
+    .disable_red_flash ( status[19]  ),
     .ioctl_download ( core_ioctl_download ),
     .ioctl_wr       ( core_ioctl_wr  ),
     .ioctl_addr     ( core_ioctl_addr ),
