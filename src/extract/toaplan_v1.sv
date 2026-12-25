@@ -1564,12 +1564,10 @@ dual_port_ram #(.LEN(1024), .DATA_WIDTH(8)) sprite_palram_h (
 //    0x081d22 / 0x081d64 = rank P1/P2 (capped 0x18).
 //  - Stage music starts at areas 2/20/42/61/80 (table at ROM
 //    0x1e6a, music in bits 2:0; boss music 6 at 16/38/57/76/99).
-//    Stage 2-5 start directly at their music area (20/42/61/80):
-//    starting one area earlier replayed the previous stage's
-//    opening sequence (left door leaf, Stage 1 intro music --
-//    Syl, hardware 2026-12-25). Rank and scroll setup read the
-//    area table at task init, so they are correct for the music
-//    area; the stage music itself is seeded below. Stage 1
+//    Stage 2-5 start directly at their music area (20/42/61/80).
+//    Rank and scroll setup read the area table at task init, so
+//    they are correct for the music area; the door/intro/music
+//    handling is at the launch substitution below. Stage 1
 //    keeps the original 0.
 //  - New game (start pressed, ROM 0x0f5a) sets state 0x081cfe=5,
 //    swaps the two player structs twice in the score init
@@ -1675,20 +1673,43 @@ always @(posedge clk_sys) begin
 end
 wire stage_subst = stage_arm && ram_word_wr &&
                    cpu_a[23:1] == 23'h040e8e && cpu_dout == 16'd0;
-// Initial-start intro music (Syl, 2026-12-25): the new-game
-// handler queues sound commands e4/e8 at 0x081b96/98, the Stage 1
-// intro (distinct from the Stage 1 music), on a Stage 2+ start.
-// Substituting the chosen stage's music id for e8 while armed
-// (initial start only) starts the right music immediately, and
-// the port-B sequencer seeds the current-music word 0x081d30 so
-// later area increments and death/respawn see the correct track.
-// Death/respawn queues e4/e8 again with the arm already down, so
-// the correct resume behaviour Syl verified is preserved.
+// Stage 2+ launch sequence (Syl, hardware 2026-12-25, second
+// round): starting at the music area alone still showed the
+// left door leaf and played the Stage 1 intro, and respawn
+// then played Stage 1 music on every stage. Disassembly: both
+// come from the first-launch task (ROM 0x5966). Its flag is
+// 0x081d2f bit 0; while clear, the task draws the opening door
+// tiles, sets the current-music word 0x081d30 to 1 (Stage 1),
+// and the new-game handler's queued sound commands e4/e8 at
+// 0x081b96/98 play the Stage 1 intro. Respawn re-queues the
+// current-music word, so the overwritten 1 made every respawn
+// play Stage 1 music; before, the area-1 start masked this
+// because the increment into the music area re-queued the
+// stage track. Substituting only e8 with the stage music id
+// (first attempt) did not stop the intro either: e4/e8 are a
+// command pair and both must go.
+//
+// Fix, while armed on a Stage 2+ start only: zero both intro
+// queue words, and turn the handler's clr.w 0x081d2e into
+// 0x0001 so the launch task takes its respawn branch -- no
+// door drawn, current-music not overwritten. The port-B
+// sequencer seeds current-music with the stage track, the
+// launch task queues it, and respawn re-queues it correctly.
+// Stage 1 (even Loop 2+) keeps the original door and intro;
+// death/respawn and continue run with the arm down, untouched.
 wire intro_subst = stage_arm && start_stage != 3'd0 &&
                    ram_word_wr &&
-                   cpu_a[23:1] == 23'h040dcc && cpu_dout == 16'h00e8;
+                   ((cpu_a[23:1] == 23'h040dcb &&
+                     cpu_dout == 16'h00e4) ||
+                    (cpu_a[23:1] == 23'h040dcc &&
+                     cpu_dout == 16'h00e8));
+wire launch_subst = stage_arm && start_stage != 3'd0 &&
+                    ram_word_wr &&
+                    cpu_a[23:1] == 23'h040e97 &&
+                    cpu_dout == 16'd0;
 wire [15:0] ram_data_in = stage_subst ? start_area :
-                          intro_subst ? start_music : cpu_dout;
+                          intro_subst ? 16'd0 :
+                          launch_subst ? 16'h0001 : cpu_dout;
 // Port B: 1 = loop word, 2 = rank P1, 3 = rank P2 (Loop 2+ only),
 // 4 = current music 0x081d30 (Stage 2+ only, see intro above)
 wire        stage_b_wr = (stage_bseq == 3'd1) ||
