@@ -313,11 +313,13 @@ end
 
 wire [14:0] sound_rom_ofs = ioctl_addr[14:0];
 // Sound ROM download window: 0x200000-0x207fff for pcb 0-4,
-// 0x280000-0x287fff for Fire Shark (its gfx2 segment plus FF pad
+// 0x280000-0x287fff for Fire Shark and Vimana (gfx2 segment
 // pushes the audio ROM up; total download 0x288000).
 wire sound_rom_w = ( ioctl_index === 0 ) && ioctl_wr &&
-    ( ioctl_addr >= ( (pcb === 4'd5) ? 24'h280000 : 24'h200000 ) ) &&
-    ( ioctl_addr <  ( (pcb === 4'd5) ? 24'h288000 : 24'h208000 ) );
+    ( ioctl_addr >= ( (pcb === 4'd5 || pcb === 4'd6)
+                      ? 24'h280000 : 24'h200000 ) ) &&
+    ( ioctl_addr <  ( (pcb === 4'd5 || pcb === 4'd6)
+                      ? 24'h288000 : 24'h208000 ) );
 assign sound_rom_1_data_valid = sound_rom_1_oe;
 
 dual_port_ram #(.LEN(32768), .DATA_WIDTH(8)) sound_rom (

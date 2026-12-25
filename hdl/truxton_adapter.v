@@ -106,7 +106,7 @@ assign sw2 = dipsw[23:16];  // TJUMP (bits [3:0] used)
 // jtframe_pocket_cfg passes MOD bit 7 through for this widening;
 // existing instances have bit 7 = 0, so ids 0-7 are unchanged.
 // Ids: 0 Zero Wing, 1 Out Zone conversion, 2 Out Zone, 3 Hellfire,
-// 4 Truxton, 5 Fire Shark, 6 Vimana (reserved), 7 Rally Bike
+// 4 Truxton, 5 Fire Shark, 6 Vimana, 7 Rally Bike
 // (reserved), 8 Demon's World. MOD low byte per game: bit 0
 // vertical, bit 2 rotation-sense xor, bits 7:4 pcb -- Truxton
 // 0x45, Out Zone 0x25, Fire Shark 0x55 (all vertical, unity

@@ -562,9 +562,13 @@ always @ (posedge clk_sys) begin
             end else if ( z80_dswa_cs ) begin
                 z80_din <= z80_dswa;
             end else if ( z80_dswb_cs ) begin
-                z80_din <= z80_dswb;
+                // Vimana's DSWB array is wired inverted (va7deo
+                // vimana / MAME vimana_dswb_invert_r)
+                z80_din <= (pcb == pcb_vimana) ? ~z80_dswb : z80_dswb;
             end else if ( z80_tjump_cs ) begin
-                z80_din <= z80_tjump;
+                // Vimana TJUMP likewise, top two bits always read 1
+                z80_din <= (pcb == pcb_vimana) ? (8'hc0 | ~z80_tjump)
+                                               : z80_tjump;
             end else if ( z80_system_cs ) begin
                 z80_din <= system;
             end else if ( z80_sound_latch_r_cs ) begin
@@ -739,11 +743,13 @@ wire sprite_3_cs      = ( curr_sprite_ofs[1:0] == 2'b11 ) & sprite_cs;
 reg reset_z80_n;
 wire reset_z80_cs;
 wire sound_rom_1_cs   = ( MREQ_n == 0 && z80_addr <= 16'h7fff );
-// Fire Shark's sound CPU gets the full 32 KB window 0x8000-0xffff
+// Fire Shark's and Vimana's sound CPU (HD647180) gets the
+// full 32 KB window 0x8000-0xffff
 // (covering the HD647180's internal RAM); the other games use
 // 0x8000-0x87ff as shared RAM.
 wire sound_ram_1_cs   = ( MREQ_n == 0 && z80_addr >= 16'h8000 &&
-                          ( (pcb == pcb_fire_shark) ? 1'b1 : (z80_addr <= 16'h87ff) ) );
+                          ( (pcb == pcb_fire_shark || pcb == pcb_vimana)
+                            ? 1'b1 : (z80_addr <= 16'h87ff) ) );
 
 reg int_en;
 reg int_ack;
@@ -817,7 +823,7 @@ always @ (posedge clk_sys) begin
     if ( reset == 1 ) begin
         // Fire Shark resets with interrupts enabled (vimana); MOD
         // is written before reset release, so pcb is stable here.
-        int_en <= (pcb == pcb_fire_shark);
+        int_en <= (pcb == pcb_fire_shark || pcb == pcb_vimana);
         // Demon's World resets the Z80 latch released; other boards
         // keep the validated reset-low behaviour.
         reset_z80_n <= dw8;

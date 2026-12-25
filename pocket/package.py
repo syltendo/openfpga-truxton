@@ -642,6 +642,69 @@ def zerowing_preset(variant="main"):
     return preset
 
 
+def vimana_preset(region_default=2):
+    # Vimana (TP-019, pcb 6) is vertical like Fire Shark: MOD
+    # 0x8065, Flip Screen DSWA bit 1, Rotate screen ON. DSWB and
+    # TJUMP are wired inverted on the board; the preset values
+    # are the pre-inversion switch bytes, exactly as MAME's DIP
+    # definitions and the upstream MRA list them (the core
+    # inverts on Z80 read). Coinage is region-conditional like
+    # Hellfire (upstream MRA ids flatten both tables); labels are
+    # the Japan table. Region is the 4-bit TJUMP jumper (MAME
+    # mask 0x0f; the upstream MRA's bits="16,19" with 16 ids is
+    # shorthand) -- distinct regions offered once. Default
+    # Europe (TJUMP 02) for the World set per MAME, Japan (00)
+    # for the Japan alternative. Unused DSWA bit 0 covered by
+    # the Service Mode mask.
+    regions = [("Japan", 0x00000), ("USA", 0x10000),
+               ("Europe", 0x20000), ("Hong Kong", 0x30000),
+               ("Korea", 0x40000), ("Taiwan", 0x50000)]
+    variables = [
+        dip("Coin A", 1, 0x30, [("1 Coin/1 Credit", 0x00),
+                                ("2 Coins/1 Credit", 0x10),
+                                ("3 Coins/1 Credit", 0x20),
+                                ("4 Coins/1 Credit", 0x30)], 0),
+        dip("Coin B", 2, 0xC0, [("1 Coin/2 Credits", 0x00),
+                                ("1 Coin/3 Credits", 0x40),
+                                ("1 Coin/4 Credits", 0x80),
+                                ("1 Coin/6 Credits", 0xC0)], 0),
+        dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
+        {"name": "Turbo Shot", "id": 13, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfb000000",
+         "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
+         "value": 1 << 13, "value_off": 0},
+        dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
+                                 ("4", 0x2000), ("2", 0x3000)], 0),
+        dip("Bonus Life", 4, 0xC00,
+            [("70k/200k", 0x000), ("100k/250k", 0x400),
+             ("100k Only", 0x800), ("200k Only", 0xC00)], 0),
+        check("Allow Continue", 6, 15, 0, True),
+        check("Invincibility", 12, 14, 1 << 14, False),
+        check("Demo Sounds", 7, 3, 0, True),
+        dip("Region", 11, 0xFF0000, regions, region_default),
+        check("Flip Screen", 9, 1, 2, False),
+        {"name": "Rotate screen", "id": 0, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfb000000",
+         "mask": hex((~4) & 0xFFFFFFFF), "defaultval": 4, "value": 4,
+         "value_off": 0},
+        {"name": "Service Mode", "id": 10, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfa000000",
+         "mask": hex((~0x0005) & 0xFFFFFFFF),
+         "defaultval": 0, "value": 4, "value_off": 0},
+    ]
+    preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
+                           "messages": None}}
+    validate_interact_preset(
+        preset,
+        ["Coin A", "Coin B", "Difficulty", "Turbo Shot", "Lives",
+         "Bonus Life", "Allow Continue", "Invincibility",
+         "Demo Sounds", "Region", "Flip Screen", "Rotate screen",
+         "Service Mode"],
+        regions[region_default][1])
+    return preset
+
+
+
 def demonsworld_preset(variant="set12"):
     # Demon's World / Horror Story (TP-016, pcb 8) is horizontal:
     # MOD 0x8080, no Rotate screen entry, Flip Screen default OFF.
@@ -1461,6 +1524,83 @@ MRA_DEMONSWORLD4 = demonsworld_mra(
     ("demonwld2/rom11", "397eca1b"))
 
 
+def vimana_mra(name, setname, region, defaults, main_parts):
+    parts = "\n".join(
+        f'            <part name="{n}" crc="{c}" map="{m}"/>'
+        for n, c, m in main_parts)
+    return f"""<misterromdescription>
+    <name>{name}</name>
+    <setname>{setname}</setname>
+    <rbf>toaplan1</rbf>
+    <mameversion>0254</mameversion>
+    <year>1991</year>
+    <manufacturer>Toaplan</manufacturer>
+    <players>2</players>
+    <joystick>8-way</joystick>
+    <rotation>Vertical (CW)</rotation>
+    <region>{region}</region>
+
+    <switches default="{defaults}">
+        <dip name="Screen Rotation" bits="1" ids="Off,On"/>
+        <dip name="Test Mode" bits="2" ids="Off,On"/>
+        <dip name="Advertise Sound" bits="3" ids="On,Off"/>
+        <dip name="Coin A" bits="4,5" ids="1/1,2/1,1/2,3/1,2/1,4/1,2/3"/>
+        <dip name="Coin B" bits="6,7" ids="1/1,1/2,1/2,1/3,2/1,1/4,2/3,1/6"/>
+        <dip name="Difficulty" bits="8,9" ids="Normal (default),Easy,Hard,Very Hard"/>
+        <dip name="Extend" bits="10,11" ids="70k/200k,100k/250k,100k Only,200k Only"/>
+        <dip name="Hero Counts" bits="12,13" ids="3,5,4,2"/>
+        <dip name="Invincibility" bits="14" ids="Off,On"/>
+        <dip name="Continue Play" bits="15" ids="Yes,No"/>
+        <dip name="Region" bits="16,17,18,19" ids="Japan,USA,Europe,Hong Kong,Korea,Taiwan,Taiwan,USA,Hong Kong,Blank,Blank,Blank,Blank,Blank,Blank,Japan"/>
+    </switches>
+
+    <buttons names="Shot,Bomb,-,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
+
+    <rom index="1">
+        <part>06</part>
+    </rom>
+
+    <rom index="0" zip="vimana.zip" md5="None">
+        <!-- maincpu - starts at 0x0 -->
+        <interleave output="16">
+{parts}
+        </interleave>
+        <part repeat="0x40000"> FF</part>
+
+        <!-- gfx1 - starts at 0x80000 -->
+        <interleave output="32">
+            <part name="tp-019_rom6.24f" crc="2886878d" map="0001"/>
+            <part name="tp-019_rom5.22f" crc="61a63d7a" map="0010"/>
+            <part name="tp-019_rom4.20f" crc="b0515768" map="0100"/>
+            <part name="tp-019_rom3.18f" crc="0b539131" map="1000"/>
+        </interleave>
+        <part repeat="0x80000"> FF</part>
+
+        <!-- gfx2 - starts at 0x180000 -->
+        <interleave output="32">
+            <part name="tp-019_rom1.20a" crc="cdde26cd" map="0021"/>
+            <part name="tp-019_rom2.20b" crc="1dbfc118" map="2100"/>
+        </interleave>
+
+        <!-- audiocpu - starts at 0x280000 -->
+        <part name="hd647180_tp-019.4m" crc="41a97ebe"/>
+
+        <!-- Total 0x288000 bytes - 2592 kBytes -->
+    </rom>
+</misterromdescription>
+"""
+
+MRA_VIMANA = vimana_mra(
+    "Vimana (World, set 1)", "vimana", "World",
+    "00,00,02,00,00,00,00,00",
+    [("tp-019_07a.12h", "5a4bf73e", "01"),
+     ("tp-019-08a.12k", "03ba27e8", "10")])
+MRA_VIMANAJ = vimana_mra(
+    "Vimana (Japan)", "vimanaj", "Japan",
+    "00,00,00,00,00,00,00,00",
+    [("vimanaj/tp-019_07.12h", "1efaea84", "01"),
+     ("vimanaj/tp-019_08.12k", "e45b7def", "10")])
+
 VIDEO = {
     "video": {
         "magic": "APF_VER_1",
@@ -1605,9 +1745,10 @@ def main():
             "platform_ids": [PLATFORM], "shortname": "Toaplan V1",
             "description": "Toaplan V1 arcade games (Truxton / "
                            "Tatsujin, Out Zone, Hellfire, Fire "
-                           "Shark, Zero Wing, Demon's World, with "
-                           "Zero Wing (1P), Same! Same! Same!, Korea "
-                           "and Demon's World set alternatives) "
+                           "Shark, Zero Wing, Demon's World, Vimana, "
+                           "with Zero Wing (1P), Same! Same! Same!, "
+                           "Korea, Demon's World set and Vimana "
+                           "(Japan) alternatives) "
                            "for the "
                            "Analogue "
                            "Pocket, a Pocket port of Erin Olafson's "
@@ -1733,6 +1874,13 @@ def main():
          MRA_DEMONSWORLD4,
          lambda: demonsworld_preset("set345"), INPUT_DEMONSWORLD,
          "_alternatives/", "0xFFF201"),
+        # Vimana (pcb 6, MOD 0x8065, vertical): World set 1
+        # primary, Japan alternative; World set 2 is a
+        # near-identical revision and stays out (curated).
+        ("Vimana", "vimana.rom", "0x8065", MRA_VIMANA,
+         vimana_preset, INPUT, ""),
+        ("Vimana (Japan)", "vimanaj.rom", "0x8065", MRA_VIMANAJ,
+         lambda: vimana_preset(0), INPUT, "_alternatives/"),
     ]
     platform_json = {"platform": {"category": "Arcade Multi",
                                   "name": "Toaplan V1", "year": 1988,
@@ -1756,7 +1904,9 @@ def main():
         "2,654,208 bytes each, and Demon's World demonwld.rom,\n"
         "demonwld1.rom, demonwld2.rom, demonwld3.rom,\n"
         "demonwld4.rom, 2,134,016 bytes each (0x209000,\n"
-        "including the TMS32010 DSP ROM).\n"
+        "including the TMS32010 DSP ROM), and Vimana\n"
+        "vimana.rom and vimanaj.rom, 2,654,208 bytes each\n"
+        "(0x288000).\n"
         "No ROM is included in this package.\n")
     license_text = (
         "Toaplan V1 Pocket core -- prototype.\n\n"

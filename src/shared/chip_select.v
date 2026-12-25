@@ -72,7 +72,7 @@ localparam pcb_out_zone      = 2;
 localparam pcb_hellfire      = 3;
 localparam pcb_truxton       = 4;
 localparam pcb_fire_shark    = 5;
-localparam pcb_vimana        = 6; // reserved
+localparam pcb_vimana        = 6;
 localparam pcb_rally_bike    = 7; // reserved
 localparam pcb_demons_world  = 8;
 
@@ -405,6 +405,67 @@ always @(*) begin
             z80_sound1_cs     = z80_cs( 8'h81 );
             z80_sound_latch_r_cs = z80_cs( 8'ha0 );
             z80_sound_done_cs    = z80_cs( 8'hb0 );
+        end
+
+        // Vimana (TP-019, from va7deo's vimana core, pcb_vimana):
+        // classic shared-RAM architecture like Zero Wing, but its
+        // own 68k map (work RAM 32 KB at 0x480000, shared RAM
+        // 0x440000, video regs 0x400000/0x4c0000) and Z80 ports
+        // (inputs 0x80-0x83, DSWB 0x60 inverted, TJUMP 0x66
+        // inverted with top bits set, OPL2 0x87/0x8f). No sound
+        // latch: the HD647180 reads inputs itself. Every output
+        // is assigned in this case.
+        pcb_vimana: begin
+            prog_rom_cs       = m68k_cs( 'h000000, 18 );
+
+            scroll_ofs_x_cs   = m68k_cs( 'h080000,  1 );
+            scroll_ofs_y_cs   = m68k_cs( 'h080002,  1 );
+            fcu_flip_cs       = m68k_cs( 'h080006,  1 );
+
+            frame_done_cs     = m68k_cs( 'h0c0000,  1 );
+            sprite_ofs_cs     = m68k_cs( 'h0c0002,  1 );
+            sprite_cs         = m68k_cs( 'h0c0004,  1 );
+            sprite_size_cs    = m68k_cs( 'h0c0006,  1 );
+
+            vblank_cs         = m68k_cs( 'h400000,  1 );
+            int_en_cs         = m68k_cs( 'h400002,  1 );
+            crtc_cs           = m68k_cs( 'h400008,  3 );
+
+            tile_palette_cs   = m68k_cs( 'h404000, 11 );
+            sprite_palette_cs = m68k_cs( 'h406000, 11 );
+
+            shared_ram_cs     = m68k_cs( 'h440000, 11 );
+
+            ram_cs            = m68k_cs( 'h480000, 15 );
+
+            bcu_flip_cs       = m68k_cs( 'h4c0000,  1 );
+            tile_ofs_cs       = m68k_cs( 'h4c0002,  1 );
+            tile_attr_cs      = m68k_cs( 'h4c0004,  1 );
+            tile_num_cs       = m68k_cs( 'h4c0006,  1 );
+            scroll_cs         = m68k_cs( 'h4c0010,  4 );
+
+            sprite_ram_cs     = 0;
+            reset_z80_cs      = 0;
+
+            m68k_p1_cs           = 0;
+            m68k_p2_cs           = 0;
+            m68k_dswa_cs         = 0;
+            m68k_dswb_cs         = 0;
+            m68k_system_cs       = 0;
+            m68k_tjump_cs        = 0;
+            sound_latch_w_cs     = 0;
+            z80_sound_status_cs  = 0;
+            z80_sound_latch_r_cs = 0;
+            z80_sound_done_cs    = 0;
+
+            z80_dswb_cs       = z80_cs( 8'h60 );
+            z80_tjump_cs      = z80_cs( 8'h66 );
+            z80_p1_cs         = z80_cs( 8'h80 );
+            z80_p2_cs         = z80_cs( 8'h81 );
+            z80_dswa_cs       = z80_cs( 8'h82 );
+            z80_system_cs     = z80_cs( 8'h83 );
+            z80_sound0_cs     = z80_cs( 8'h87 );
+            z80_sound1_cs     = z80_cs( 8'h8f );
         end
 
         // Demon's World / Horror Story (TP-016, pcb 8): horizontal,

@@ -2,7 +2,8 @@
 
 Port of the **Toaplan V1** arcade hardware to the Analogue Pocket
 (Truxton / Tatsujin hardware-tested, Out Zone, Hellfire, Fire
-Shark, Zero Wing and Demon's World added 2026-12-24/25; one core,
+Shark, Zero Wing, Demon's World and Vimana added 2026-12-24/25;
+one core,
 `syltendo.Toaplan V1`, platform `toaplan1`,
 game selected per instance), based on Erin Olafson's (va7deo)
 MiSTer core [zerowing](https://github.com/va7deo/zerowing) (GPLv3 — this project
@@ -73,6 +74,11 @@ Shot on X, no Rotate screen setting; its TMS32010 protection
 DSP runs the unpatched program (DSP ROM appended to the .rom),
 simulation-proven 2026-12-25, hardware test pending. Set 1 is
 the main instance, Sets 2-5 are alternatives.
+Vimana is vertical like Fire Shark: Shot on B, Bomb on A,
+Turbo Shot after Difficulty, Region Japan/USA/Europe/
+Hong Kong/Korea/Taiwan (Europe default on the World set);
+the Japan set is an alternative. Simulation boot reached
+the work-RAM test 2026-12-25, hardware test pending.
 No ROMs are included and there is no release yet.
 
 Layout:
