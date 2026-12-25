@@ -103,6 +103,27 @@ def validate_interact_preset(preset, expected_order, composed,
             if len(names) != len(set(names)):
                 sys.exit(f"duplicate option names in {var['name']}: "
                          f"{names}")
+    # Difficulty options easiest to hardest top to bottom,
+    # base difficulty labelled "(default)" (Syl, 2026-12-25).
+    diff = [v for v in variables if v["name"] == "Difficulty"]
+    if diff:
+        names = [o["name"] for o in diff[0]["options"]]
+        marked = [n for n in names if n.endswith(" (default)")]
+        if len(marked) != 1 or \
+                names[diff[0]["defaultval"]] != marked[0]:
+            sys.exit(f"Difficulty must label its default option: "
+                     f"{names}")
+        ranks = []
+        for n in names:
+            low = n.lower()
+            ranks.append(0 if "easy" in low else
+                         1 if ("normal" in low or "medium" in low)
+                         else 3 if ("very hard" in low or
+                                    "more difficult" in low or
+                                    "hardest" in low) else 2)
+        if ranks != sorted(ranks):
+            sys.exit(f"Difficulty options must run easiest to "
+                     f"hardest: {names}")
     for var in variables:
         if var["type"] == "check" and "value_off" not in var:
             sys.exit(f"check {var['name']} missing value_off key")
@@ -195,9 +216,7 @@ def truxton_preset():
                                 ("1 Coin/2 Credits", 0x40),
                                 ("2 Coins/1 Credit", 0x80),
                                 ("2 Coins/3 Credits", 0xC0)], 0),
-        dip("Difficulty", 3, 0x300, [("Normal", 0x000), ("Easy", 0x100),
-                                     ("Hard", 0x200),
-                                     ("Very Hard", 0x300)], 0),
+        dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
         # Turbo Shot (Syl, 2026-12-24): status word bit 13, like
         # Rotate screen on bit 2, so toggling it does not reset
         # the core the way a DIP-word change would. Persistent,
@@ -289,9 +308,7 @@ def outzone_preset():
                                 ("1 Coin/2 Credits", 0x40),
                                 ("2 Coins/1 Credit", 0x80),
                                 ("2 Coins/3 Credits", 0xC0)], 0),
-        dip("Difficulty", 3, 0x300, [("Normal", 0x000), ("Easy", 0x100),
-                                     ("Hard", 0x200),
-                                     ("Very Hard", 0x300)], 0),
+        dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
         {"name": "Turbo Shot", "id": 13, "type": "check",
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
@@ -365,10 +382,7 @@ def hellfire_preset():
                                 ("1 Coin/6 Credits", 0xC0)], 0),
         # Official rank naming from the DIP sheet (A easy to D
         # hardest, B factory), with the plain meaning alongside.
-        dip("Difficulty", 3, 0x300, [("B (Normal)", 0x000),
-                                     ("A (Easy)", 0x100),
-                                     ("C (Hard)", 0x200),
-                                     ("D (Very Hard)", 0x300)], 0),
+        dip("Difficulty", 3, 0x300, [("A (Easy)", 0x100), ("B (Normal) (default)", 0x000), ("C (Hard)", 0x200), ("D (Very Hard)", 0x300)], 1),
         {"name": "Turbo Shot", "id": 13, "type": "check",
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
@@ -492,10 +506,7 @@ def fireshark_preset(variant="main"):
         # Official DIP-sheet rank names (Syl, 2026-12-24: plain
         # letters were not understandable): B Normal (factory),
         # A Easy, C Difficult, D More Difficult.
-        dip("Difficulty", 3, 0x300,
-            [("B (Normal)", 0x000), ("A (Easy)", 0x100),
-             ("C (Difficult)", 0x200),
-             ("D (More Difficult)", 0x300)], 0),
+        dip("Difficulty", 3, 0x300, [("A (Easy)", 0x100), ("B (Normal) (default)", 0x000), ("C (Difficult)", 0x200), ("D (More Difficult)", 0x300)], 1),
         {"name": "Turbo Shot", "id": 13, "type": "check",
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
@@ -574,7 +585,7 @@ MRA = """<misterromdescription>
         <dip name="Demo Sounds" bits="3" ids="On,Off"/>
         <dip name="Coin A" bits="4,5" ids="1/1,1/2,2/1,2/3"/>
         <dip name="Coin B" bits="6,7" ids="1/1,1/2,2/1,2/3"/>
-        <dip name="Difficulty" bits="8,9" ids="Normal,Easy,Hard,Very Hard"/>
+        <dip name="Difficulty" bits="8,9" ids="Normal (default),Easy,Hard,Very Hard"/>
         <dip name="Bonus Life" bits="10,11" ids="70k 270k 200k+,50k 200k 150k+,100k Only,None"/>
         <dip name="Lives" bits="12,13" ids="3,5,4,2"/>
         <dip name="DIP Display" bits="14" ids="Off,On"/>
@@ -639,7 +650,7 @@ MRA_OUTZONE = """<misterromdescription>
         <dip name="Demo Sounds" bits="3" ids="On,Off"/>
         <dip name="Coin A" bits="4,5" ids="1/1,1/2,2/1,2/3"/>
         <dip name="Coin B" bits="6,7" ids="1/1,1/2,2/1,2/3"/>
-        <dip name="Difficulty" bits="8,9" ids="Normal,Easy,Hard,Very Hard"/>
+        <dip name="Difficulty" bits="8,9" ids="Normal (default),Easy,Hard,Very Hard"/>
         <dip name="Bonus Life" bits="10,11" ids="Every 300k,200k and 500k,300k Only,None"/>
         <dip name="Lives" bits="12,13" ids="3,5,2,1"/>
         <dip name="Invulnerability" bits="14" ids="Off,On"/>
@@ -705,7 +716,7 @@ MRA_HELLFIRE = """<misterromdescription>
         <dip name="Demo Sounds" bits="3" ids="On,Off"/>
         <dip name="Coin A" bits="4,5" ids="1/1,2/1,3/1,4/1"/>
         <dip name="Coin B" bits="6,7" ids="1/2,1/3,1/4,1/6"/>
-        <dip name="Difficulty" bits="8,9" ids="B,A,C,D"/>
+        <dip name="Difficulty" bits="8,9" ids="B (default),A,C,D"/>
         <dip name="Bonus Life" bits="10,11" ids="70k 270k 200k+,100k 350k 250k+,100k Only,200k Only"/>
         <dip name="Lives" bits="12,13" ids="3,1,2,5"/>
         <dip name="No Hit" bits="14" ids="Off,On"/>
@@ -776,7 +787,7 @@ MRA_FIRESHARK = """<misterromdescription>
         <dip name="Advertise Sound" bits="3" ids="On,Off"/>
         <dip name="Coin A" bits="4,5" ids="1/1,2/1,3/1,4/1"/>
         <dip name="Coin B" bits="6,7" ids="1/2,1/3,1/4,1/6"/>
-        <dip name="Difficulty" bits="8,9" ids="B (Normal),A (Easy),C (Difficult),D (More Difficult)"/>
+        <dip name="Difficulty" bits="8,9" ids="B (Normal) (default),A (Easy),C (Difficult),D (More Difficult)"/>
         <dip name="Extend" bits="10,11" ids="70k/200k,50k/150k,100k,None"/>
         <dip name="Hero Counts" bits="12,13" ids="3,5,4,2"/>
         <dip name="No Death/Stop Mode" bits="14" ids="Off,On"/>
@@ -873,7 +884,7 @@ def fireshark_mra(name, setname, region, players, variant,
         <dip name="Screen Rotation" bits="1" ids="Off,On"/>
         <dip name="Test Mode" bits="2" ids="Off,On"/>
         <dip name="Advertise Sound" bits="3" ids="On,Off"/>
-        <dip name="Difficulty" bits="8,9" ids="B (Normal),A (Easy),C (Difficult),D (More Difficult)"/>
+        <dip name="Difficulty" bits="8,9" ids="B (Normal) (default),A (Easy),C (Difficult),D (More Difficult)"/>
         <dip name="Extend" bits="10,11" ids="70k/200k,50k/150k,100k,None"/>
         <dip name="Hero Counts" bits="12,13" ids="3,5,4,2"/>
         <dip name="No Death/Stop Mode" bits="14" ids="Off,On"/>
