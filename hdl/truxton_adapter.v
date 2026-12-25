@@ -108,7 +108,8 @@ assign sw2 = dipsw[23:16];  // TJUMP (bits [3:0] used)
 // Ids: 0 Zero Wing, 1 Out Zone conversion, 2 Out Zone, 3 Hellfire,
 // 4 Truxton, 5 Fire Shark, 6 Vimana, 7 Rally Bike, 8 Demon's World. MOD low byte per game: bit 0
 // vertical, bit 2 rotation-sense xor, bits 7:4 pcb -- Truxton
-// 0x45, Out Zone 0x25, Fire Shark 0x55 (all vertical, unity
+// 0x45, Out Zone 0x25, Fire Shark 0x55, Vimana 0x65,
+// Rally Bike 0x75 (all vertical, unity
 // volume 0x80 above), Hellfire 0x30 and Demon's World 0x80
 // and Zero Wing 0x00 (horizontal). MOD bit 3 is the Same! 1P
 // flag below, not part of the pcb id.

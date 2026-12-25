@@ -36,9 +36,24 @@
 //
 // Scope guards: only a Stage/Loop change triggers it (cold
 // boot and DIP-change reboots keep the original warning and
-// title), only on Truxton, and never while the Service Mode
-// or DIP Display DIP is on (en, from the top level) -- coin/
+// title), only on Truxton (pcb_en), and never inject while
+// the Service Mode or DIP Display DIP is on (en) -- coin/
 // start/down injection must not navigate the service menu.
+// Second hardware failure (Syl, 2026-12-25, d2f2304): still
+// warning and title, no bypass at all, although the reboot
+// itself fired. That reboot comes from truxton_reset, whose
+// trigger has no DIP gate; this module's trigger was a
+// one-cycle edge gated by en with prev updated
+// unconditionally, and its cancel on !en was instantaneous
+// and outranked the reset restart. A transient en drop at
+// the change instant or on PocketOS's menu-exit interact
+// rewrites therefore killed the sequence silently, in a way
+// the idealized unit test never stimulated. Now the change
+// is latched on pcb_en alone, en is evaluated at sequence
+// start, injection is gated by en immediately, but
+// cancellation needs en low for 60 frames after menu close,
+// reset restart outranks it, and in_game only ends the
+// sequence once the first Start window has passed.
 // The sequence proper starts only once the stretched reset
 // has released AND the Pocket menu is closed, so the frame
 // count is aligned with the CPUs actually resuming. A reset
@@ -56,7 +71,8 @@
 module truxton_autostart(
     input  wire        clk,
     input  wire        rst,        // game_reset (stretched)
-    input  wire        en,         // Truxton, no Service/DIP Display
+    input  wire        pcb_en,     // pcb == Truxton
+    input  wire        en,         // no Service/DIP Display DIP on
     input  wire [4:0]  stage_loop, // status[18:14]
     input  wire        frame_tick, // vbl rising edge
     input  wire        osd_shown,  // Pocket menu open: wait/freeze
@@ -68,39 +84,54 @@ module truxton_autostart(
     reg [4:0] prev  = 5'd0;
     reg [9:0] count = 10'd0;  // frames since sequence start
     reg [4:0] phase = 5'd0;   // count mod 30, for Start pulses
+    reg [5:0] en_bad = 6'd0;  // frames en low after menu close
 
-    wire stage_changed = en & (stage_loop != prev);
+    wire stage_changed = pcb_en & (stage_loop != prev);
 
     always @(posedge clk) begin
         prev <= stage_loop;
         case (state)
             IDLE: begin
-                if (stage_changed)
-                    state <= WAIT_RST;
-            end
-            WAIT_RST: begin
-                if (!en && !osd_shown)
-                    state <= IDLE;      // Service/DIP Display on
-                else if (!rst && !osd_shown) begin
-                    state <= RUN;
-                    count <= 10'd0;
-                    phase <= 5'd0;
+                if (stage_changed) begin
+                    state  <= WAIT_RST;
+                    en_bad <= 6'd0;
                 end
             end
+            WAIT_RST: begin
+                if (stage_changed) begin
+                    en_bad <= 6'd0;     // changed again: re-arm
+                end else if (!rst && !osd_shown && en) begin
+                    state  <= RUN;
+                    count  <= 10'd0;
+                    phase  <= 5'd0;
+                    en_bad <= 6'd0;
+                end else if (frame_tick && !osd_shown && !en) begin
+                    // Service/DIP Display really on: cancel only
+                    // after a sustained 60 frames, so a menu-exit
+                    // interact rewrite transient cannot kill it.
+                    if (en_bad >= 6'd59)
+                        state <= IDLE;
+                    else
+                        en_bad <= en_bad + 6'd1;
+                end else if (en)
+                    en_bad <= 6'd0;
+            end
             RUN: begin
-                if (!en && !osd_shown)
-                    state <= IDLE;
-                else if (rst)
-                    state <= WAIT_RST;  // reset again: restart
-                else if (in_game)
+                if (rst || stage_changed) begin
+                    state  <= WAIT_RST;  // reset again: restart
+                    en_bad <= 6'd0;
+                end else if (in_game && count >= 10'd136)
                     state <= IDLE;      // game started: done
                 else if (frame_tick && !osd_shown) begin
-                    if (count >= 10'd960)
+                    if (!en && en_bad >= 6'd59)
+                        state <= IDLE;  // Service/DIP sustained
+                    else if (count >= 10'd960)
                         state <= IDLE;  // give up, leave attract
                     else begin
-                        count <= count + 10'd1;
-                        phase <= (phase == 5'd29) ? 5'd0 :
-                                 phase + 5'd1;
+                        count  <= count + 10'd1;
+                        phase  <= (phase == 5'd29) ? 5'd0 :
+                                  phase + 5'd1;
+                        en_bad <= en ? 6'd0 : en_bad + 6'd1;
                     end
                 end
             end
@@ -108,7 +139,9 @@ module truxton_autostart(
         endcase
     end
 
-    wire running = (state == RUN) && !osd_shown;
+    // Injection stops the instant en drops (no service-menu
+    // navigation); only the cancellation waits out the grace.
+    wire running = (state == RUN) && !osd_shown && en;
     wire down  = running && (count < 10'd120);
     wire coin  = running &&
         ((count >= 10'd126 && count < 10'd131) ||

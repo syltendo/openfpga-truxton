@@ -140,6 +140,8 @@ def validate_interact_preset(preset, expected_order, composed,
     # No Death/Stop Mode / Invulnerability depending on the
     # source, same function everywhere.
     for var in variables:
+        if "Territory" in var["name"]:
+            sys.exit(f"Region label must be uniform: {var['name']}")
         if var["name"] in ("No Hit", "No Death Mode",
                            "No Death/Stop Mode", "Invulnerability"):
             sys.exit(f"Invincibility label must be uniform: "
@@ -659,78 +661,15 @@ def zerowing_preset(variant="main"):
     return preset
 
 
-def vimana_preset(region_default=2):
-    # Vimana (TP-019, pcb 6) is vertical like Fire Shark: MOD
-    # 0x8065, Flip Screen DSWA bit 1, Rotate screen ON. DSWB and
-    # TJUMP are wired inverted on the board; the preset values
-    # are the pre-inversion switch bytes, exactly as MAME's DIP
-    # definitions and the upstream MRA list them (the core
-    # inverts on Z80 read). Coinage is region-conditional like
-    # Hellfire (upstream MRA ids flatten both tables); labels are
-    # the Japan table. Region is the 4-bit TJUMP jumper (MAME
-    # mask 0x0f; the upstream MRA's bits="16,19" with 16 ids is
-    # shorthand) -- distinct regions offered once. Default
-    # Europe (TJUMP 02) for the World set per MAME, Japan (00)
-    # for the Japan alternative. Unused DSWA bit 0 covered by
-    # the Service Mode mask.
-    regions = [("Japan", 0x00000), ("USA", 0x10000),
-               ("Europe", 0x20000), ("Hong Kong", 0x30000),
-               ("Korea", 0x40000), ("Taiwan", 0x50000)]
-    variables = [
-        dip("Coin A", 1, 0x30, [("1 Coin/1 Credit", 0x00),
-                                ("2 Coins/1 Credit", 0x10),
-                                ("3 Coins/1 Credit", 0x20),
-                                ("4 Coins/1 Credit", 0x30)], 0),
-        dip("Coin B", 2, 0xC0, [("1 Coin/2 Credits", 0x00),
-                                ("1 Coin/3 Credits", 0x40),
-                                ("1 Coin/4 Credits", 0x80),
-                                ("1 Coin/6 Credits", 0xC0)], 0),
-        dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
-        {"name": "Turbo Shot", "id": 13, "type": "check",
-         "enabled": True, "persist": True, "address": "0xfb000000",
-         "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
-         "value": 1 << 13, "value_off": 0},
-        dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
-                                 ("4", 0x2000), ("2", 0x3000)], 0),
-        dip("Bonus Life", 4, 0xC00,
-            [("70k/200k", 0x000), ("100k/250k", 0x400),
-             ("100k Only", 0x800), ("200k Only", 0xC00)], 0),
-        check("Allow Continue", 6, 15, 0, True),
-        check("Invincibility", 12, 14, 1 << 14, False),
-        check("Demo Sounds", 7, 3, 0, True),
-        dip("Region", 11, 0xFF0000, regions, region_default),
-        check("Flip Screen", 9, 1, 2, False),
-        {"name": "Rotate screen", "id": 0, "type": "check",
-         "enabled": True, "persist": True, "address": "0xfb000000",
-         "mask": hex((~4) & 0xFFFFFFFF), "defaultval": 4, "value": 4,
-         "value_off": 0},
-        {"name": "Service Mode", "id": 10, "type": "check",
-         "enabled": True, "persist": True, "address": "0xfa000000",
-         "mask": hex((~0x0005) & 0xFFFFFFFF),
-         "defaultval": 0, "value": 4, "value_off": 0},
-    ]
-    preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
-                           "messages": None}}
-    validate_interact_preset(
-        preset,
-        ["Coin A", "Coin B", "Difficulty", "Turbo Shot", "Lives",
-         "Bonus Life", "Allow Continue", "Invincibility",
-         "Demo Sounds", "Region", "Flip Screen", "Rotate screen",
-         "Service Mode"],
-        regions[region_default][1])
-    return preset
-
-
-
 def demonsworld_preset(variant="set12"):
     # Demon's World / Horror Story (TP-016, pcb 8) is horizontal:
     # MOD 0x8080, no Rotate screen entry, Flip Screen default OFF.
     # DIP values/defaults follow MAME. Coinage is conditional in
-    # the program (territory/jumper tables); the Pocket list cannot
-    # express that, so labels follow the default territory table
+    # the program (region/jumper tables); the Pocket list cannot
+    # express that, so labels follow the default region table
     # for each set group and the limitation is documented here.
-    # Sets 1-2 default Territory Toaplan (TJUMP=01) with the
-    # Europe Coins JP2 jumper forced off by the Territory mask;
+    # Sets 1-2 default Region Toaplan (TJUMP=01) with the
+    # Europe Coins JP2 jumper forced off by the Region mask;
     # sets 3-5 default World/Taito Japan (TJUMP=02).
     if variant == "set12":
         coin_a = [("1 Coin/1 Credit", 0x00),
@@ -741,7 +680,7 @@ def demonsworld_preset(variant="set12"):
                   ("1 Coin/2 Credits", 0x40),
                   ("2 Coins/1 Credit", 0x80),
                   ("2 Coins/3 Credits", 0xC0)]
-        territory = dip("Territory", 11, 0xFF0000,
+        territory = dip("Region", 11, 0xFF0000,
                         [("Toaplan", 0x010000),
                          ("Japan/Taito Corp", 0x000000)], 0)
         composed = 0x010000
@@ -754,7 +693,7 @@ def demonsworld_preset(variant="set12"):
                   ("1 Coin/3 Credits", 0x40),
                   ("1 Coin/4 Credits", 0x80),
                   ("1 Coin/6 Credits", 0xC0)]
-        territory = dip("Territory", 11, 0xFF0000,
+        territory = dip("Region", 11, 0xFF0000,
                         [("World/Taito Japan", 0x020000),
                          ("US/Toaplan", 0x030000),
                          ("US/Taito America", 0x010000),
@@ -787,7 +726,7 @@ def demonsworld_preset(variant="set12"):
     validate_interact_preset(
         preset,
         ["Coin A", "Coin B", "Difficulty", "Lives",
-         "Bonus Life", "Invincibility", "Demo Sounds", "Territory",
+         "Bonus Life", "Invincibility", "Demo Sounds", "Region",
          "Flip Screen", "Service Mode"],
         composed,
         rotate_default=None)
@@ -833,18 +772,18 @@ def fireshark_preset(variant="main"):
             dip("Region", 11, 0xFE0000,
                 [("Europe", 0x20000), ("USA", 0x40000),
                  ("USA (Romstar)", 0x00000)], 0),
-            # Territory Notice is inverted (bit 16 = 0 shows it).
+            # Region Notice is inverted (bit 16 = 0 shows it).
             # The APF key is value_off, not valueoff: with the
             # wrong key PocketOS used 0 for both states and the
             # toggle stayed ON (Syl, 2026-12-24).
-            check("Territory Notice", 8, 16, 0, True),
+            check("Region Notice", 8, 16, 0, True),
         ]
     elif variant == "territory":
-        # Same 2P / Korea sets: no Region jumper; Territory
+        # Same 2P / Korea sets: no Region jumper; Region
         # Notice is TJUMP bits 16,17 (0 = show, 3 = hide in
         # MAME). Mask covers the whole TJUMP byte.
         region_vars = [
-            {"name": "Territory Notice", "id": 8, "type": "check",
+            {"name": "Region Notice", "id": 8, "type": "check",
              "enabled": True, "persist": True,
              "address": "0xfa000000",
              "mask": hex((~0xFF0000) & 0xFFFFFFFF),
@@ -892,7 +831,7 @@ def fireshark_preset(variant="main"):
         check("Demo Sounds", 7, 3, 0, True),
         # Region is TJUMP bits 17,18; the mask also covers the
         # unused jumper bits 19-23, forced to 0. Bit 16 is the
-        # separate Territory Notice check below. MAME's names
+        # separate Region Notice check below. MAME's names
         # for the three jumper values are Europe (02, default),
         # USA (04) and USA (Romstar) (00); the upstream MRA's
         # USA-0/USA-1 labels hid that the first is Romstar.
@@ -920,9 +859,9 @@ def fireshark_preset(variant="main"):
     tail = ["Flip Screen", "Rotate screen", "Service Mode"]
     orders = {
         "main": (["Coin A", "Coin B"] + base +
-                 ["Region", "Territory Notice"] + tail, 0x020000),
+                 ["Region", "Region Notice"] + tail, 0x020000),
         "territory": (["Coin A", "Coin B"] + base +
-                      ["Territory Notice"] + tail, 0x000000),
+                      ["Region Notice"] + tail, 0x000000),
         "cabinet": (base + ["Cabinet"] + tail, 0x000001),
     }
     order, composed = orders[variant]
@@ -943,7 +882,10 @@ def vimana_preset(region_default=2):
     # shorthand) -- distinct regions offered once. Default
     # Europe (TJUMP 02) for the World set per MAME, Japan (00)
     # for the Japan alternative. Unused DSWA bit 0 covered by
-    # the Service Mode mask.
+    # the Service Mode mask. No Turbo Shot setting (Syl,
+    # 2026-12-25): Shot B must stay free to tap for the twin
+    # shot or hold to charge; Rapid Shot is a separate button
+    # on X instead (INPUT_VIMANA, pulsed in truxton_top).
     regions = [("Japan", 0x00000), ("USA", 0x10000),
                ("Europe", 0x20000), ("Hong Kong", 0x30000),
                ("Korea", 0x40000), ("Taiwan", 0x50000)]
@@ -957,10 +899,6 @@ def vimana_preset(region_default=2):
                                 ("1 Coin/4 Credits", 0x80),
                                 ("1 Coin/6 Credits", 0xC0)], 0),
         dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
-        {"name": "Turbo Shot", "id": 13, "type": "check",
-         "enabled": True, "persist": True, "address": "0xfb000000",
-         "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
-         "value": 1 << 13, "value_off": 0},
         dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
                                  ("4", 0x2000), ("2", 0x3000)], 0),
         dip("Bonus Life", 4, 0xC00,
@@ -984,22 +922,24 @@ def vimana_preset(region_default=2):
                            "messages": None}}
     validate_interact_preset(
         preset,
-        ["Coin A", "Coin B", "Difficulty", "Turbo Shot", "Lives",
+        ["Coin A", "Coin B", "Difficulty", "Lives",
          "Bonus Life", "Allow Continue", "Invincibility",
          "Demo Sounds", "Region", "Flip Screen", "Rotate screen",
          "Service Mode"],
-        regions[region_default][1])
+        regions[region_default][1], turbo=False)
     return preset
 
 
 def rallybike_preset():
-    # Rally Bike / Dash Yarou (TP-012, pcb 7) is horizontal:
-    # MOD 0x8070, no Rotate screen entry, and no Turbo Shot
+    # Rally Bike / Dash Yarou (TP-012, pcb 7) is vertical
+    # (Syl hardware 2026-12-25: declared horizontal it launched
+    # rotated 90 degrees CW with no setting to fix it):
+    # MOD 0x8075, Rotate screen ON, and no Turbo Shot
     # (button 0 is Accelerator; the top also gates turbo off
     # for pcb 7). Table Type DSWA bit 0 defaults Upright (both
-    # players share one controller, turn-based). Territory is
+    # players share one controller, turn-based). Region is
     # DSWB bits 12,13; DSWB bits 10,11 and the whole TJUMP byte
-    # are unused and covered by the Territory mask. Defaults
+    # are unused and covered by the Region mask. Defaults
     # follow the upstream MRA (DSWA=01, DSWB=00).
     variables = [
         dip("Coin A", 1, 0x30, [("1 Coin/1 Credit", 0x00),
@@ -1014,12 +954,16 @@ def rallybike_preset():
         check("Allow Continue", 6, 15, 0, True),
         check("DIP Display", 12, 14, 1 << 14, False),
         check("Demo Sounds", 7, 3, 0, True),
-        dip("Territory", 11, 0xFF3C00,
+        dip("Region", 11, 0xFF3C00,
             [("Japan", 0x0000), ("USA", 0x1000),
              ("Europe", 0x2000), ("USA-1", 0x3000)], 0),
         dip("Cabinet", 8, 0x0001,
             [("Cocktail", 0), ("Upright", 1)], 1),
         check("Flip Screen", 9, 1, 2, False),
+        {"name": "Rotate screen", "id": 0, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfb000000",
+         "mask": hex((~4) & 0xFFFFFFFF), "defaultval": 4, "value": 4,
+         "value_off": 0},
         {"name": "Service Mode", "id": 10, "type": "check",
          "enabled": True, "persist": True, "address": "0xfa000000",
          "mask": hex((~0x0004) & 0xFFFFFFFF),
@@ -1030,10 +974,10 @@ def rallybike_preset():
     validate_interact_preset(
         preset,
         ["Coin A", "Coin B", "Difficulty", "Allow Continue",
-         "DIP Display", "Demo Sounds", "Territory", "Cabinet",
-         "Flip Screen", "Service Mode"],
+         "DIP Display", "Demo Sounds", "Region", "Cabinet",
+         "Flip Screen", "Rotate screen", "Service Mode"],
         0x000001,  # DSWA=01 (Upright) DSWB=00 TJUMP=00
-        rotate_default=None, turbo=False)
+        turbo=False)
     return preset
 
 
@@ -1046,7 +990,7 @@ MRA = """<misterromdescription>
     <manufacturer>Toaplan / Taito Corporation</manufacturer>
     <players>2</players>
     <joystick>8-way</joystick>
-    <rotation>Vertical (CW)</rotation>
+    <rotation>Vertical (CCW)</rotation>
     <region>Japan</region>
 
     <switches default="01,00,00,00,00,00,00,00">
@@ -1064,7 +1008,7 @@ MRA = """<misterromdescription>
         <dip name="Region" bits="16,17,18" ids="Japan,USA (Romstar),Europe,Europe,USA,USA,Europe,Europe"/>
     </switches>
 
-    <buttons names="Shot,Bomb,-,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
+    <buttons names="Shot,Bomb,Rapid Shot,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
 
     <rom index="1">
         <part>04</part>
@@ -1112,7 +1056,7 @@ MRA_OUTZONE = """<misterromdescription>
     <manufacturer>Toaplan</manufacturer>
     <players>2</players>
     <joystick>8-way</joystick>
-    <rotation>Vertical (CW)</rotation>
+    <rotation>Vertical (CCW)</rotation>
     <region>Japan</region>
 
     <switches default="00,00,00,00,00,00,00,00">
@@ -1128,7 +1072,7 @@ MRA_OUTZONE = """<misterromdescription>
         <dip name="Region" bits="16,17,18,19" ids="Japan,USA,Europe,Hong Kong,Korea,Taiwan,Taiwan (Spacy),USA (Romstar),Hong Kong and China,Japan,Japan,Japan,Japan,Japan,Japan,Japan"/>
     </switches>
 
-    <buttons names="Shot,Bomb,-,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
+    <buttons names="Shot,Bomb,Rapid Shot,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
 
     <rom index="1">
         <part>02</part>
@@ -1178,7 +1122,7 @@ MRA_HELLFIRE = """<misterromdescription>
     <manufacturer>Toaplan (Taito License)</manufacturer>
     <players>2</players>
     <joystick>8-way</joystick>
-    <rotation>Horizontal</rotation>
+    <rotation>Vertical (CCW)</rotation>
     <region>Japan</region>
 
     <switches default="00,00,00,00,00,00,00,00">
@@ -1350,7 +1294,7 @@ MRA_FIRESHARK = """<misterromdescription>
     <manufacturer>Toaplan</manufacturer>
     <players>2</players>
     <joystick>8-way</joystick>
-    <rotation>Vertical (CW)</rotation>
+    <rotation>Vertical (CCW)</rotation>
     <region>World</region>
 
     <switches default="00,00,02,00,00,00,00,00">
@@ -1364,11 +1308,11 @@ MRA_FIRESHARK = """<misterromdescription>
         <dip name="Hero Counts" bits="12,13" ids="3,5,4,2"/>
         <dip name="Invincibility" bits="14" ids="Off,On"/>
         <dip name="Continue Play" bits="15" ids="Yes,No"/>
-        <dip name="Territory Notice" bits="16" ids="Yes,No"/>
+        <dip name="Region Notice" bits="16" ids="Yes,No"/>
         <dip name="Region" bits="17,18" ids="USA (Romstar),Europe,USA"/>
     </switches>
 
-    <buttons names="Shot,Bomb,-,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
+    <buttons names="Shot,Bomb,Rapid Shot,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
 
     <rom index="1">
         <part>05</part>
@@ -1426,7 +1370,7 @@ def fireshark_mra(name, setname, region, players, variant,
     switches = {
         "territory": (
             "00,00,00,00,00,00,00,00",
-            '<dip name="Territory Notice" bits="16,17" '
+            '<dip name="Region Notice" bits="16,17" '
             'ids="Yes,Yes,Yes,No"/>'),
         "cabinet": (
             "01,00,00,00,00,00,00,00",
@@ -1445,7 +1389,7 @@ def fireshark_mra(name, setname, region, players, variant,
     <manufacturer>Toaplan</manufacturer>
     <players>{players}</players>
     <joystick>8-way</joystick>
-    <rotation>Vertical (CW)</rotation>
+    <rotation>Vertical (CCW)</rotation>
     <region>{region}</region>
 
     <switches default="{default}">{coin_dips}
@@ -1460,7 +1404,7 @@ def fireshark_mra(name, setname, region, players, variant,
         {extra}
     </switches>
 
-    <buttons names="Shot,Bomb,-,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
+    <buttons names="Shot,Bomb,Rapid Shot,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
 
     <rom index="1">
         <part>05</part>
@@ -1547,7 +1491,7 @@ def demonsworld_mra(name, setname, year, region, variant,
         <dip name="Bonus Life" bits="10,11" ids="30K every 100K,50K and 100K,100K Only,None"/>
         <dip name="Lives" bits="12,13" ids="3,5,2,1"/>
         <dip name="Invincibility" bits="14" ids="Off,On"/>
-        <dip name="Territory" bits="16" ids="Japan/Taito Corp,Toaplan"/>
+        <dip name="Region" bits="16" ids="Japan/Taito Corp,Toaplan"/>
     </switches>"""
     else:
         switches = """    <switches default="00,00,02,00,00,00,00,00">
@@ -1560,7 +1504,7 @@ def demonsworld_mra(name, setname, year, region, variant,
         <dip name="Bonus Life" bits="10,11" ids="30K every 100K,50K and 100K,100K Only,None"/>
         <dip name="Lives" bits="12,13" ids="3,5,2,1"/>
         <dip name="Invincibility" bits="14" ids="Off,On"/>
-        <dip name="Territory" bits="16,17" ids="Japan/Taito Corp,US/Taito America,World/Taito Japan,US/Toaplan"/>
+        <dip name="Region" bits="16,17" ids="Japan/Taito Corp,US/Taito America,World/Taito Japan,US/Toaplan"/>
     </switches>"""
     return f"""<misterromdescription>
     <name>{name}</name>
@@ -1661,7 +1605,7 @@ def vimana_mra(name, setname, region, defaults, main_parts):
     <manufacturer>Toaplan</manufacturer>
     <players>2</players>
     <joystick>8-way</joystick>
-    <rotation>Vertical (CW)</rotation>
+    <rotation>Vertical (CCW)</rotation>
     <region>{region}</region>
 
     <switches default="{defaults}">
@@ -1678,84 +1622,7 @@ def vimana_mra(name, setname, region, defaults, main_parts):
         <dip name="Region" bits="16,17,18,19" ids="Japan,USA,Europe,Hong Kong,Korea,Taiwan,Taiwan,USA,Hong Kong,Blank,Blank,Blank,Blank,Blank,Blank,Japan"/>
     </switches>
 
-    <buttons names="Shot,Bomb,-,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
-
-    <rom index="1">
-        <part>06</part>
-    </rom>
-
-    <rom index="0" zip="vimana.zip" md5="None">
-        <!-- maincpu - starts at 0x0 -->
-        <interleave output="16">
-{parts}
-        </interleave>
-        <part repeat="0x40000"> FF</part>
-
-        <!-- gfx1 - starts at 0x80000 -->
-        <interleave output="32">
-            <part name="tp-019_rom6.24f" crc="2886878d" map="0001"/>
-            <part name="tp-019_rom5.22f" crc="61a63d7a" map="0010"/>
-            <part name="tp-019_rom4.20f" crc="b0515768" map="0100"/>
-            <part name="tp-019_rom3.18f" crc="0b539131" map="1000"/>
-        </interleave>
-        <part repeat="0x80000"> FF</part>
-
-        <!-- gfx2 - starts at 0x180000 -->
-        <interleave output="32">
-            <part name="tp-019_rom1.20a" crc="cdde26cd" map="0021"/>
-            <part name="tp-019_rom2.20b" crc="1dbfc118" map="2100"/>
-        </interleave>
-
-        <!-- audiocpu - starts at 0x280000 -->
-        <part name="hd647180_tp-019.4m" crc="41a97ebe"/>
-
-        <!-- Total 0x288000 bytes - 2592 kBytes -->
-    </rom>
-</misterromdescription>
-"""
-
-MRA_VIMANA = vimana_mra(
-    "Vimana (World, set 1)", "vimana", "World",
-    "00,00,02,00,00,00,00,00",
-    [("tp-019_07a.12h", "5a4bf73e", "01"),
-     ("tp-019-08a.12k", "03ba27e8", "10")])
-MRA_VIMANAJ = vimana_mra(
-    "Vimana (Japan)", "vimanaj", "Japan",
-    "00,00,00,00,00,00,00,00",
-    [("vimanaj/tp-019_07.12h", "1efaea84", "01"),
-     ("vimanaj/tp-019_08.12k", "e45b7def", "10")])
-
-def vimana_mra(name, setname, region, defaults, main_parts):
-    parts = "\n".join(
-        f'            <part name="{n}" crc="{c}" map="{m}"/>'
-        for n, c, m in main_parts)
-    return f"""<misterromdescription>
-    <name>{name}</name>
-    <setname>{setname}</setname>
-    <rbf>toaplan1</rbf>
-    <mameversion>0254</mameversion>
-    <year>1991</year>
-    <manufacturer>Toaplan</manufacturer>
-    <players>2</players>
-    <joystick>8-way</joystick>
-    <rotation>Vertical (CW)</rotation>
-    <region>{region}</region>
-
-    <switches default="{defaults}">
-        <dip name="Screen Rotation" bits="1" ids="Off,On"/>
-        <dip name="Test Mode" bits="2" ids="Off,On"/>
-        <dip name="Advertise Sound" bits="3" ids="On,Off"/>
-        <dip name="Coin A" bits="4,5" ids="1/1,2/1,1/2,3/1,2/1,4/1,2/3"/>
-        <dip name="Coin B" bits="6,7" ids="1/1,1/2,1/2,1/3,2/1,1/4,2/3,1/6"/>
-        <dip name="Difficulty" bits="8,9" ids="Normal (default),Easy,Hard,Very Hard"/>
-        <dip name="Extend" bits="10,11" ids="70k/200k,100k/250k,100k Only,200k Only"/>
-        <dip name="Hero Counts" bits="12,13" ids="3,5,4,2"/>
-        <dip name="Invincibility" bits="14" ids="Off,On"/>
-        <dip name="Continue Play" bits="15" ids="Yes,No"/>
-        <dip name="Region" bits="16,17,18,19" ids="Japan,USA,Europe,Hong Kong,Korea,Taiwan,Taiwan,USA,Hong Kong,Blank,Blank,Blank,Blank,Blank,Blank,Japan"/>
-    </switches>
-
-    <buttons names="Shot,Bomb,-,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
+    <buttons names="Shot,Bomb,Rapid Shot,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
 
     <rom index="1">
         <part>06</part>
@@ -1816,7 +1683,7 @@ MRA_RALLYBIKE = """<misterromdescription>
     <manufacturer>Toaplan / Taito Corporation</manufacturer>
     <players>2</players>
     <joystick>8-way</joystick>
-    <rotation>Horizontal</rotation>
+    <rotation>Vertical (CCW)</rotation>
     <region>Japan</region>
 
     <switches default="01,00,00,00,00,00,00,00">
@@ -1827,7 +1694,7 @@ MRA_RALLYBIKE = """<misterromdescription>
         <dip name="Coin A" bits="4,5" ids="1/1,2/1,1/2,3/1,2/1,4/1,2/3"/>
         <dip name="Coin B" bits="6,7" ids="1/1,1/2,1/2,1/3,2/1,1/4,2/3,1/6"/>
         <dip name="Difficulty" bits="8,9" ids="Normal (default),Easy,Hard,Very Hard"/>
-        <dip name="Territory" bits="12,13" ids="Japan,USA,Europe,USA-1"/>
+        <dip name="Region" bits="12,13" ids="Japan,USA,Europe,USA-1"/>
         <dip name="Dip-Switch Display" bits="14" ids="Off,On"/>
         <dip name="Continue Play" bits="15" ids="Yes,No"/>
     </switches>
@@ -1962,6 +1829,25 @@ INPUT_ZEROWING = {
     }
 }
 
+# Vimana: Shot B stays tap-or-hold (twin shot / charge shot),
+# so rapid fire is its own button, Rapid Shot on X, pulsed in
+# the top level; no Turbo Shot setting (Syl, 2026-12-25).
+INPUT_VIMANA = {
+    "input": {
+        "magic": "APF_VER_1",
+        "controllers": [{
+            "type": "default",
+            "mappings": [
+                {"id": 0, "name": "Shot", "key": "pad_btn_b"},
+                {"id": 1, "name": "Bomb", "key": "pad_btn_a"},
+                {"id": 2, "name": "Rapid Shot", "key": "pad_btn_x"},
+                {"id": 3, "name": "Coin", "key": "pad_btn_select"},
+                {"id": 4, "name": "Start", "key": "pad_btn_start"},
+            ],
+        }],
+    }
+}
+
 # Demon's World has three action buttons: Shot on B, Jump on A,
 # Rapid Shot on X (button map 0xFFF201 in its instances). Coin and
 # Start keep ids 3/4 here so the third action button has id 2.
@@ -1990,6 +1876,7 @@ def check_input_mappings():
     for inp, second in ((INPUT, "Bomb"),
                         (INPUT_HELLFIRE, "Shot Direction"),
                         (INPUT_ZEROWING, "Shield"),
+                        (INPUT_VIMANA, "Bomb"),
                         (INPUT_DEMONSWORLD, "Jump")):
         maps = inp["input"]["controllers"][0]["mappings"]
         by_id = {m["id"]: m for m in maps}
@@ -1999,10 +1886,12 @@ def check_input_mappings():
                 or by_id[1]["key"] != "pad_btn_a"):
             sys.exit(f"input mapping must keep Shot on B (id 0) "
                      f"and {second} on A (id 1): {maps}")
-    dw = {m["id"]: m for m in
-          INPUT_DEMONSWORLD["input"]["controllers"][0]["mappings"]}
-    if dw[2]["name"] != "Rapid Shot" or dw[2]["key"] != "pad_btn_x":
-        sys.exit(f"Demon's World Rapid Shot must stay on X: {dw}")
+    for inp, game in ((INPUT_DEMONSWORLD, "Demon's World"),
+                      (INPUT_VIMANA, "Vimana")):
+        m = {x["id"]: x for x in
+             inp["input"]["controllers"][0]["mappings"]}
+        if m[2]["name"] != "Rapid Shot" or m[2]["key"] != "pad_btn_x":
+            sys.exit(f"{game} Rapid Shot must stay on X: {m}")
 
 def main():
     check_input_mappings()
@@ -2171,10 +2060,11 @@ def main():
         # primary, Japan alternative; World set 2 is a
         # near-identical revision and stays out (curated).
         ("Vimana", "vimana.rom", "0x8065", MRA_VIMANA,
-         vimana_preset, INPUT, ""),
+         vimana_preset, INPUT_VIMANA, "", "0xFFF201"),
         ("Vimana (Japan)", "vimanaj.rom", "0x8065", MRA_VIMANAJ,
-         lambda: vimana_preset(0), INPUT, "_alternatives/"),
-        ("Rally Bike - Dash Yarou", "rallybik.rom", "0x8070",
+         lambda: vimana_preset(0), INPUT_VIMANA, "_alternatives/",
+         "0xFFF201"),
+        ("Rally Bike - Dash Yarou", "rallybik.rom", "0x8075",
          MRA_RALLYBIKE, rallybike_preset, INPUT_RALLYBIKE, ""),
     ]
     platform_json = {"platform": {"category": "Arcade Multi",

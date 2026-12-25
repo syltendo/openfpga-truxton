@@ -54,8 +54,11 @@ then goes straight into the chosen stage, skipping the boot
 warning and title screen (truxton_autostart; first version
 still showed both on hardware, reworked 2026-12-25 with a
 longer warning-skip hold and a sequence that waits for the
-menu to close and survives a menu-exit reset), hardware
-retest pending. Truxton also has a persistent
+menu to close and survives a menu-exit reset; that build
+still showed both, so the trigger was made robust against
+transient Service/DIP gating on menu exit -- change latched
+regardless, cancellation only after a sustained 60 frames),
+hardware retest pending. Truxton also has a persistent
 **Invincibility** setting (Off by default, after Allow Continue),
 like the other games: it has no dedicated DIP switch (that bit
 is DIP Display), so it forces the Test Mode switch in a real
@@ -81,16 +84,22 @@ Shot on X, no Rotate screen setting; its TMS32010 protection
 DSP runs the unpatched program (DSP ROM appended to the .rom),
 simulation-proven 2026-12-25, hardware test pending. Set 1 is
 the main instance, Sets 2-5 are alternatives.
-Rally Bike / Dash Yarou is horizontal: Accelerator on B,
-Brake on A, no Turbo Shot and no Rotate screen setting; its
+Rally Bike / Dash Yarou is vertical: Accelerator on B,
+Brake on A, Rotate screen ON by default, no Turbo Shot; its
 sprite attributes are a directly mapped RAM, unlike the other
-games. Simulation boot reached the work-RAM test 2026-12-25,
-hardware test pending.
+games. It launched rotated 90 degrees on hardware
+2026-12-25 because it was declared horizontal; fixed, with
+the Region label uniform like the other games (Region /
+Region Notice everywhere, no Territory), hardware retest
+pending.
 Vimana is vertical like Fire Shark: Shot on B, Bomb on A,
-Turbo Shot after Difficulty, Region Japan/USA/Europe/
+Rapid Shot on X, Region Japan/USA/Europe/
 Hong Kong/Korea/Taiwan (Europe default on the World set);
-the Japan set is an alternative. Simulation boot reached
-the work-RAM test 2026-12-25, hardware test pending.
+the Japan set is an alternative. There is no Turbo Shot
+setting: Shot B is tap for the twin shot or hold to charge,
+so rapid fire is the separate X button instead (Syl,
+2026-12-25). Vimana works on hardware; Rapid Shot retest
+pending.
 No ROMs are included and there is no release yet.
 
 Layout:

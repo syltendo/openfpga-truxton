@@ -1,6 +1,6 @@
 // tb_pcb_decode -- unit check: MOD bits 7:4 select the PCB id
 // (0 Zero Wing, 1 Out Zone conv, 2 Out Zone, 3 Hellfire, 4 Truxton,
-// 5 Fire Shark, 6 Vimana reserved, 7 Rally Bike reserved,
+// 5 Fire Shark, 6 Vimana, 7 Rally Bike,
 // 8 Demon's World), and the vertical/xor bits 0/2 do not disturb it.
 `timescale 1ns/1ps
 module tb_pcb_decode;
@@ -53,8 +53,8 @@ initial begin
     check(8'h15, 4'd1);  // Out Zone conversion
     check(8'h30, 4'd3);  // Hellfire instance MOD low byte
     check(8'h55, 4'd5);  // Fire Shark instance MOD low byte
-    check(8'h65, 4'd6);  // Vimana reserved id, vertical shape
-    check(8'h70, 4'd7);  // Rally Bike reserved id, horizontal shape
+    check(8'h65, 4'd6);  // Vimana instance MOD low byte
+    check(8'h75, 4'd7);  // Rally Bike instance MOD low byte (vertical)
     check(8'h80, 4'd8);  // Demon's World instance MOD low byte
     check(8'h85, 4'd8);  // vertical/xor bits do not disturb id 8
     check(8'h40, 4'd4);  // pcb bits alone, no vertical/xor

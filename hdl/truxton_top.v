@@ -447,8 +447,13 @@ truxton_reset u_reset(
 // Rally Bike (pcb 7) has no Shot: button 0 is Accelerator,
 // never pulse it. Demon's World (pcb 8) has no Turbo Shot setting (Syl,
 // 2026-12-25): its PCB Rapid Shot button covers it, and the
-// uncovered status bit leaks 1, so gate it off here.
-wire turbo_en = status[13] & (pcb != 4'd8) & (pcb != 4'd7);
+// uncovered status bit leaks 1, so gate it off here. Vimana
+// (pcb 6) has no Turbo Shot setting either (Syl, 2026-12-25):
+// Shot B is tap for the twin shot, hold to charge, so pulsing
+// a held B would break the charge; rapid fire is a separate
+// Rapid Shot button on X below.
+wire turbo_en = status[13] & (pcb != 4'd8) & (pcb != 4'd7)
+              & (pcb != 4'd6);
 wire turbo_en_a = turbo_en & ~turbo_suspend_p1;
 wire turbo_en_b = turbo_en & ~turbo_suspend_p2;
 reg  vbl_z;
@@ -458,6 +463,34 @@ always @(posedge clk_sys) vbl_z <= game_reset ? 1'b0 : vbl;
 // The gate pulses joystick bit 4 (Shot) only; bit 5 (Bomb,
 // Shot Direction, Shield) and every other bit pass through
 // untouched (Syl, 2026-12-25; sim/tb_turbo_gate.v).
+// Vimana Rapid Shot on X (joystick bit 6, button map
+// 0xFFF201): while X is held, Shot (bit 4) gets the same
+// one-frame-in-five pulse train; B itself passes through
+// untouched, so tap and charge keep working, and holding B
+// and X together simply ORs the two. Bit 6 is cleared towards
+// the game (Vimana has no third arcade button to feed).
+wire vimana_rapid_a, vimana_rapid_b;
+truxton_turbo u_vimana_rapid_a(
+    .clk        ( clk_sys    ),
+    .rst        ( game_reset ),
+    .frame_tick ( frame_tick ),
+    .held       ( (pcb == 4'd6) & joy0[6] & ~osd_shown ),
+    .active     ( vimana_rapid_a )
+);
+truxton_turbo u_vimana_rapid_b(
+    .clk        ( clk_sys    ),
+    .rst        ( game_reset ),
+    .frame_tick ( frame_tick ),
+    .held       ( (pcb == 4'd6) & joy1[6] & ~osd_shown ),
+    .active     ( vimana_rapid_b )
+);
+wire [15:0] joy0_src = (pcb == 4'd6) ?
+    { joy0[15:7], 1'b0, joy0[5], joy0[4] | vimana_rapid_a,
+      joy0[3:0] } : joy0;
+wire [15:0] joy1_src = (pcb == 4'd6) ?
+    { joy1[15:7], 1'b0, joy1[5], joy1[4] | vimana_rapid_b,
+      joy1[3:0] } : joy1;
+
 wire [15:0] joy0_core, joy1_core;
 truxton_turbo_gate u_turbo_a(
     .clk        ( clk_sys    ),
@@ -465,7 +498,7 @@ truxton_turbo_gate u_turbo_a(
     .frame_tick ( frame_tick ),
     .en         ( turbo_en_a ),
     .osd_shown  ( osd_shown  ),
-    .joy_in     ( joy0       ),
+    .joy_in     ( joy0_src   ),
     .joy_out    ( joy0_core  )
 );
 truxton_turbo_gate u_turbo_b(
@@ -474,7 +507,7 @@ truxton_turbo_gate u_turbo_b(
     .frame_tick ( frame_tick ),
     .en         ( turbo_en_b ),
     .osd_shown  ( osd_shown  ),
-    .joy_in     ( joy1       ),
+    .joy_in     ( joy1_src   ),
     .joy_out    ( joy1_core  )
 );
 
@@ -495,7 +528,8 @@ wire [15:0] autostart_inject;
 truxton_autostart u_autostart(
     .clk        ( clk_sys         ),
     .rst        ( game_reset      ),
-    .en         ( (pcb == 4'd4) && !dipsw[2] && !dipsw[14] ),
+    .pcb_en     ( pcb == 4'd4 ),
+    .en         ( !dipsw[2] && !dipsw[14] ),
     .stage_loop ( status[18:14]   ),
     .frame_tick ( frame_tick      ),
     .osd_shown  ( osd_shown       ),

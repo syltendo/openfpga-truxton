@@ -26,7 +26,8 @@ module tb_truxton_autostart;
     localparam COIN  = 16'h0400;
     localparam START = 16'h0100;
 
-    truxton_autostart dut(.clk(clk), .rst(rst), .en(en),
+    truxton_autostart dut(.clk(clk), .rst(rst), .pcb_en(1'b1),
+                          .en(en),
                           .stage_loop(stage_loop),
                           .frame_tick(frame_tick),
                           .osd_shown(osd_shown),
@@ -145,6 +146,53 @@ module tb_truxton_autostart;
         tick(70);  check(START, "start frame 916");
         tick(45);  check(16'd0, "gave up after 960");
         tick(200); check(16'd0, "stays given up");
+
+        // en low exactly at the change instant (menu-exit
+        // interact rewrite transient): trigger must survive.
+        osd_shown = 1; en = 0;
+        change_stage(5'b00001);
+        en = 1; osd_shown = 0;
+        repeat (2) @(negedge clk);
+        check(DOWN, "en glitch at change, sequence runs");
+        tick(140); in_game = 1;
+        repeat (2) @(negedge clk);
+        check(16'd0, "en glitch case ends in game");
+        in_game = 0;
+
+        // en drop for 10 frames mid-RUN: injection gated off,
+        // sequence not cancelled, Down resumes.
+        change_stage(5'b00010);
+        check(DOWN, "down before en drop");
+        tick(10); en = 0;
+        tick(10); check(16'd0, "injection gated while en low");
+        en = 1;
+        repeat (2) @(negedge clk);
+        check(DOWN, "down resumes after en drop");
+        tick(120); in_game = 1;
+        repeat (2) @(negedge clk);
+        in_game = 0;
+
+        // Spurious in_game during the Down phase: no cancel.
+        change_stage(5'b00011);
+        in_game = 1;
+        tick(10); check(DOWN, "early in_game ignored");
+        in_game = 0;
+        tick(130); in_game = 1;
+        repeat (2) @(negedge clk);
+        check(16'd0, "late in_game stops");
+        in_game = 0;
+
+        // Reset coincident with en drop: restart wins.
+        change_stage(5'b00100);
+        tick(10);
+        @(negedge clk); rst = 1; en = 0;
+        repeat (4) @(negedge clk);
+        rst = 0; en = 1;
+        repeat (2) @(negedge clk);
+        check(DOWN, "reset restart beats en drop");
+        tick(140); in_game = 1;
+        repeat (2) @(negedge clk);
+        in_game = 0;
 
         if( errors == 0 ) $display("PASS tb_truxton_autostart");
         else $display("FAIL tb_truxton_autostart: %0d errors", errors);
