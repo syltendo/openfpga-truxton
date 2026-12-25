@@ -37,8 +37,8 @@ module toaplan_v1
     input  wire        reset,
     input  wire        pause_request, // Pocket menu open: freeze CPUs
     // Truxton Start Stage / Start Loop (Syl, 2026-12-25): stage
-    // 0-4 = Stage 1-5, loop 0-2 = Loop 1-3, from free status bits
-    // so changing them does not reset the core. Only pcb 4 uses
+    // 0-4 = Stage 1-5, loop 0-2 = Loop 1-3, from free status bits;
+    // the top level reboots on a change (truxton_reset). Only pcb 4 uses
     // them; other games tie them to 0. See the substitution block
     // at the main RAM below.
     input  wire [2:0]  start_stage,

@@ -186,6 +186,7 @@ wire        base_ioctl_wr, base_ioctl_ram, base_ioctl_cart,
 wire        prog_rdy;
 
 wire        game_reset;
+wire        game_reset_raw;
 wire        core_ioctl_download, core_ioctl_wr;
 wire [24:0] core_ioctl_addr;
 wire [ 7:0] core_ioctl_dout;
@@ -372,7 +373,7 @@ truxton_adapter u_adapter(
     .but_coin         ( but_coin         ),
     .sdram_ack        ( sdram_ack        ),
     .prog_rdy         ( prog_rdy         ),
-    .core_reset       ( game_reset       ),
+    .core_reset       ( game_reset_raw   ),
     .core_ioctl_download ( core_ioctl_download ),
     .core_ioctl_wr    ( core_ioctl_wr    ),
     .core_ioctl_addr  ( core_ioctl_addr  ),
@@ -393,6 +394,23 @@ truxton_adapter u_adapter(
     .vs_offset        ( vs_offset        ),
     .hs_width         ( hs_width         ),
     .vs_width         ( vs_width         )
+);
+
+// Stretched reset (truxton_reset): the DIP-change reset pulse
+// from jtframe is about two clk_sys cycles, shorter than the gap
+// between clk_10M CPU enables, so it can reset part of the
+// machine and be missed by the CPU (hardware 2026-12-25: Lives
+// change with Start Stage 2 crashed instead of rebooting).
+// Stretching to 8192 cycles makes it atomic. Start Stage / Loop
+// changes (status[18:14], Truxton pcb 4 only) trigger the same
+// stretched reset, since free status bits never reset via
+// PocketOS and changing Stage alone appeared to do nothing.
+truxton_reset u_reset(
+    .clk        ( clk_sys        ),
+    .req        ( game_reset_raw ),
+    .stage_loop ( status[18:14]  ),
+    .stage_en   ( pcb == 4'd4    ),
+    .reset      ( game_reset     )
 );
 
 // Turbo Shot (Syl, 2026-12-24): status bit 13, a free bit of the
@@ -434,8 +452,9 @@ toaplan_v1 u_core(
     .reset          ( game_reset     ),
     .pause_request  ( osd_shown      ),
     // Truxton Start Stage / Start Loop: free status bits 16:14
-    // (stage-1) and 18:17 (loop-1), non-persistent menu lists, so
-    // changing them does not reset the core (like Turbo Shot).
+    // (stage-1) and 18:17 (loop-1), non-persistent menu lists.
+    // Changing them reboots via truxton_reset above (Syl,
+    // 2026-12-25: Stage alone must not appear to do nothing).
     .start_stage    ( status[16:14]  ),
     .start_loop     ( status[18:17]  ),
     .ioctl_download ( core_ioctl_download ),

@@ -59,9 +59,12 @@ def check(name, var_id, bit, value_on, default_on):
 def status_list(name, var_id, shift, options):
     """Non-persistent list on free status-word bits (0xfb000000).
 
-    Like Turbo Shot, changing it does not reset the core; like
-    Salamander's Start Stage/Loop it resets to the first option
-    at every launch (persist False).
+    Free status bits never reset via PocketOS, so the HDL
+    watches this field and reboots the game itself on a change
+    (truxton_reset, Syl 2026-12-25: changing Stage alone must
+    not appear to do nothing). Like Salamander's Start
+    Stage/Loop it resets to the first option at every launch
+    (persist False).
     """
     mask = ((1 << 3) - 1) << shift if len(options) > 4 else \
         ((1 << 2) - 1) << shift
