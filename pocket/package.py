@@ -171,9 +171,18 @@ def validate_interact_preset(preset, expected_order, composed,
     # Fire Shark carries the smart variant (suspended while the
     # red flamethrower is equipped, Syl 2026-12-25); same id,
     # address and persistence either way.
-    turbo = by_name.get("Turbo Shot") or by_name["Turbo Shot (smart)"]
-    if (turbo["address"] != "0xfb000000" or turbo["defaultval"] != 0
-            or turbo["value"] != (1 << 13) or turbo["value_off"] != 0
+    # Demon's World carries no Turbo Shot (Syl, 2026-12-25):
+    # the PCB has a native Rapid Shot button, so the setting
+    # was redundant. Its preset simply omits the variable and
+    # the HDL gates status bit 13 off on pcb 8, since the bit
+    # leaks 1 from PocketOS composition when uncovered.
+    turbo = by_name.get("Turbo Shot") or by_name.get(
+        "Turbo Shot (smart)")
+    if turbo is not None and (
+            turbo["address"] != "0xfb000000"
+            or turbo["defaultval"] != 0
+            or turbo["value"] != (1 << 13)
+            or turbo["value_off"] != 0
             or not turbo["persist"]):
         sys.exit("Turbo Shot must be a persistent status-bit-13 "
                  "check, Off by default")
@@ -675,12 +684,8 @@ def demonsworld_preset(variant="set12"):
         dip("Coin A", 1, 0x30, coin_a, 0),
         dip("Coin B", 2, 0xC0, coin_b, 0),
         dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
-        # Turbo Shot is kept for menu consistency even though the
-        # game has a native Rapid Shot button; it pulses Shot only.
-        {"name": "Turbo Shot", "id": 13, "type": "check",
-         "enabled": True, "persist": True, "address": "0xfb000000",
-         "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
-         "value": 1 << 13, "value_off": 0},
+        # No Turbo Shot here (Syl, 2026-12-25): the PCB's
+        # native Rapid Shot button already covers it.
         dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
                                  ("2", 0x2000), ("1", 0x3000)], 0),
         dip("Bonus Life", 4, 0xC00,
@@ -701,7 +706,7 @@ def demonsworld_preset(variant="set12"):
                            "messages": None}}
     validate_interact_preset(
         preset,
-        ["Coin A", "Coin B", "Difficulty", "Turbo Shot", "Lives",
+        ["Coin A", "Coin B", "Difficulty", "Lives",
          "Bonus Life", "Invincibility", "Demo Sounds", "Territory",
          "Flip Screen", "Service Mode"],
         composed,

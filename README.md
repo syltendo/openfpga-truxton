@@ -34,6 +34,8 @@ persistent **Turbo Shot**
 setting (Off by default, after Difficulty) pulses a held Shot one
 frame in five (~11.5 Hz); the second button (Bomb, or Shot
 Direction in Hellfire, Shield in Zero Wing) is never pulsed.
+Demon's World has no Turbo Shot setting: its PCB already has a
+native Rapid Shot button.
 On Fire Shark the setting is **Turbo Shot (smart)**: the pulse
 train suspends itself while the red flamethrower is equipped
 (it needs Shot held steady to reach full length) and resumes
