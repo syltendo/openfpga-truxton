@@ -23,6 +23,7 @@ never shipped in this zip.
 import argparse
 import json
 import sys
+import xml.etree.ElementTree as ET
 import zipfile
 
 PLATFORM = "toaplan1"
@@ -405,15 +406,14 @@ def hellfire_preset():
         # bit Invulnerability), DSWB bit 14, Off by default.
         check("No Hit", 6, 14, 1 << 14, False),
         check("Demo Sounds", 7, 3, 0, True),
-        # Region is the non-contiguous TJUMP jumper bits 16 and
-        # 19 (values 0 Japan, 1 USA, 8/9 Europe); the mask covers
-        # the whole TJUMP byte so the unused jumper bits are
-        # forced to 0, and Europe is offered once, at the value
-        # MAME defaults to, instead of twice. The MRA below keeps
-        # both Europe combinations.
+        # Region is TJUMP jumper bits 16 and 17 (values 0 Japan,
+        # 1 USA, 2/3 Europe, per MAME); the mask covers the
+        # whole TJUMP byte so the unused jumper bits are forced
+        # to 0, and Europe is offered once, at value 2, instead
+        # of twice. The MRA below keeps both Europe combinations.
         dip("Region", 11, 0xFF0000,
             [("Japan", 0x00000), ("USA", 0x10000),
-             ("Europe", 0x80000)], 0),
+             ("Europe", 0x20000)], 0),
         check("Flip Screen", 9, 1, 2, False),
         # Service Mode (DSWA bit 2, "Test Mode" in the upstream
         # MRA); mask also covers the unused DSWA bit 0 and DSWB
@@ -432,6 +432,13 @@ def hellfire_preset():
          "Flip Screen", "Service Mode"],
         0x000000,  # DSWA=00 DSWB=00 TJUMP=00 (Japan)
         rotate_default=None)  # horizontal: no Rotate screen entry
+    region = next(v for v in variables if v["name"] == "Region")
+    region_options = [(o["name"], int(o["value"], 16))
+                      for o in region["options"]]
+    if region_options != [("Japan", 0x00000), ("USA", 0x10000),
+                          ("Europe", 0x20000)]:
+        sys.exit(f"Hellfire Region must use TJUMP bits 16,17: "
+                 f"{region_options}")
     return preset
 
 
@@ -836,7 +843,7 @@ MRA_HELLFIRE = """<misterromdescription>
         <dip name="Bonus Life" bits="10,11" ids="70k 270k 200k+,100k 350k 250k+,100k Only,200k Only"/>
         <dip name="Lives" bits="12,13" ids="3,1,2,5"/>
         <dip name="No Hit" bits="14" ids="Off,On"/>
-        <dip name="Region" bits="16,19" ids="Japan,USA,Europe,Europe"/>
+        <dip name="Region" bits="16,17" ids="Japan,USA,Europe,Europe"/>
     </switches>
 
     <buttons names="Shot,Shot Direction,-,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
@@ -1448,6 +1455,16 @@ def main():
             sys.exit(f"refusing to ship ROM: {name}")
         if name.endswith(".json"):
             json.loads(blob)  # validate
+        if name.endswith(".mra"):
+            ET.fromstring(blob)  # validate
+    hellfire_mra = ET.fromstring(
+        files[f"Assets/{PLATFORM}/{CORE}/Hellfire.mra"])
+    hellfire_region = hellfire_mra.find(
+        "./switches/dip[@name='Region']")
+    if hellfire_region is None or \
+            hellfire_region.get("bits") != "16,17" or \
+            hellfire_region.get("ids") != "Japan,USA,Europe,Europe":
+        sys.exit("Hellfire MRA Region must use TJUMP bits 16,17")
     preset_sizes = []
     for name, blob in files.items():
         if "/Interact/" in name:
