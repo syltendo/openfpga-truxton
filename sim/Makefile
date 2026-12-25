@@ -56,6 +56,7 @@ ORIG_SRCS := $(REPO)/src/orig/opl2_pkg.sv $(SHARED) $(BENCH) \
 
 EXTR_SRCS := $(REPO)/src/extract/opl2_pkg.sv $(SHARED) $(BENCH) \
 	$(REPO)/hdl/zerowing_flash.v \
+	$(REPO)/hdl/truxton_invincible.v \
 	$(REPO)/src/extract/toaplan_v1.sv \
 	$(REPO)/hdl/truxton_turbo.v \
 	$(SIM)/truxton_test_top.sv \

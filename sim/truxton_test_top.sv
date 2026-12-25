@@ -107,6 +107,7 @@ toaplan_v1 u_core
     .start_stage(3'd0),
     .start_loop(2'd0),
     .disable_red_flash(1'b0),
+    .truxton_invincible(1'b0),
     .fs_1p(1'b0),
     .red_p1(),
     .red_p2(),

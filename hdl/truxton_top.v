@@ -478,6 +478,11 @@ toaplan_v1 u_core(
     // right after the Truxton Stage/Loop field; toggling it
     // does not reboot (free status bit, like Turbo Shot).
     .disable_red_flash ( status[19]  ),
+    // Truxton Invincibility: persistent status bit 20, right
+    // after Disable Red Flash; toggling it does not reboot
+    // (free status bit, like Turbo Shot) and it only forces
+    // Test Mode in game, never at boot (truxton_invincible).
+    .truxton_invincible ( status[20] ),
     .fs_1p          ( samesame_1p    ),
     .red_p1         ( red_p1         ),
     .red_p2         ( red_p2         ),

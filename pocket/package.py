@@ -212,8 +212,19 @@ def validate_interact_preset(preset, expected_order, composed,
                 [i << 17 for i in range(3)]):
             sys.exit("Start Loop must be a non-persistent status "
                      "bits 18:17 list 1-3, default 1")
-        if len(variables) > 16:
-            sys.exit("APF interact limit is 16 settings")
+    if len(variables) > 16:
+        sys.exit("APF interact limit is 16 settings")
+    # Truxton Invincibility (Syl, 2026-12-25): no dedicated DIP
+    # (DSWB bit 6 is DIP Display), so it rides free status bit
+    # 20, persistent, Off by default, forcing Test Mode in game
+    # only (truxton_invincible). The other games' Invincibility
+    # is the DSWB bit 14 DIP check at 0xfa000000.
+    inv = by_name.get("Invincibility")
+    if inv is not None and inv["address"] == "0xfb000000":
+        if (inv["defaultval"] != 0 or inv["value"] != (1 << 20)
+                or inv["value_off"] != 0 or not inv["persist"]):
+            sys.exit("Truxton Invincibility must be a persistent "
+                     "status-bit-20 check, Off by default")
     covered = 0
     word = 0xFFFFFFFF  # PocketOS composition starts from all ones
     for var in variables:
@@ -268,8 +279,7 @@ def truxton_preset():
         # Shot. Stage starts one area before the stage-music area
         # so the natural increment sets music/rank/scroll; Loop 2+
         # also restores the capped rank. Attract and continue are
-        # untouched (see toaplan_v1.sv substitution block). This
-        # brings Truxton to the APF maximum of 16 settings.
+        # untouched (see toaplan_v1.sv substitution block).
         status_list("Start Stage", 14, 14, ["1", "2", "3", "4", "5"]),
         status_list("Start Loop", 15, 17, ["1", "2", "3"]),
         dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
@@ -278,6 +288,19 @@ def truxton_preset():
             [("70k 270k 200k+", 0x000), ("50k 200k 150k+", 0x400),
              ("100k Only", 0x800), ("None", 0xC00)], 0),
         check("Allow Continue", 6, 15, 0, True),
+        # Invincibility (Syl, 2026-12-25): Truxton has no
+        # dedicated invulnerability DIP (DSWB bit 6 is DIP
+        # Display, unlike the other games), so this persistent
+        # status-bit-20 check forces the Test Mode switch
+        # (DSWA bit 2) in game only -- the game's no-death
+        # debug -- never at boot, where it would enter the
+        # service menu (truxton_invincible). Toggling it does
+        # not reboot. Same menu slot as the other games'
+        # Invincibility, after Bonus Life / Allow Continue.
+        {"name": "Invincibility", "id": 20, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfb000000",
+         "mask": hex((~(1 << 20)) & 0xFFFFFFFF), "defaultval": 0,
+         "value": 1 << 20, "value_off": 0},
         check("Demo Sounds", 7, 3, 0, True),
         # Region mask covers the whole TJUMP byte so the unused
         # jumper bits 19-23 are forced to 0 instead of leaking 1.
@@ -301,12 +324,19 @@ def truxton_preset():
         # DIP screen) and DIP Display (DSWB bit 6, overall bit 14)
         # are two different switches, not the same thing: Service
         # Mode is the game's test/service switch, DIP Display only
-        # forces the frozen DIP-switch settings screen at boot.
-        # Both stay, default off; DIP Display must be covered by a
-        # real variable or PocketOS composition from all ones leaks
-        # it ON (hardware, 2026-12-24).
-        check("Service Mode", 10, 2, 4, False),
-        check("DIP Display", 12, 14, 1 << 14, False),
+        # forces the frozen DIP-switch settings screen at boot
+        # (in-game pause). Both stay, default off, and DIP Display
+        # must be covered by a real variable or PocketOS
+        # composition from all ones leaks it ON (hardware,
+        # 2026-12-24). They share one list entry since Invincibility
+        # took the menu to the APF maximum of 16 settings
+        # (2026-12-25): the two switches stay separate choices,
+        # including both at once. The MRA keeps them as separate
+        # DIP entries.
+        dip("Service / DIP Display", 10, 0x4004,
+            [("Off", 0), ("Service Mode", 4),
+             ("DIP Display", 1 << 14),
+             ("Both", 4 | (1 << 14))], 0),
         # No grey "Default" seed entry (Syl's standing rule): every
         # used DIP bit is covered above, proven by
         # validate_interact_preset() on every package build.
@@ -317,9 +347,9 @@ def truxton_preset():
         preset,
         ["Coin A", "Coin B", "Difficulty", "Turbo Shot",
          "Start Stage", "Start Loop", "Lives",
-         "Bonus Life", "Allow Continue", "Demo Sounds", "Region",
-         "Cabinet", "Flip Screen", "Rotate screen", "Service Mode",
-         "DIP Display"],
+         "Bonus Life", "Allow Continue", "Invincibility",
+         "Demo Sounds", "Region", "Cabinet", "Flip Screen",
+         "Rotate screen", "Service / DIP Display"],
         0x000001)  # DSWA=01 DSWB=00 TJUMP=00 (Japan)
     return preset
 

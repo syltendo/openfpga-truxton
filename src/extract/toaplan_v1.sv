@@ -46,6 +46,11 @@ module toaplan_v1
     // Zero Wing Disable Red Flash (Syl, 2026-12-25): persistent
     // status bit 19; only pcb 0 uses it. See zerowing_flash.v.
     input  wire        disable_red_flash,
+    // Truxton Invincibility (Syl, 2026-12-25): persistent status
+    // bit 20; only pcb 4 uses it. Forces the Test Mode switch
+    // (DSWA bit 2) in game only, never at boot. See
+    // truxton_invincible.v.
+    input  wire        truxton_invincible,
     // Fire Shark smart Turbo Shot (Syl, 2026-12-25): fs_1p flags
     // the Same! Same! Same! 1P set (MOD bit 3, player struct at a
     // different RAM address); red_p1/red_p2 report the red
@@ -140,6 +145,9 @@ reg [7:0] p1;
 reg [7:0] p2;
 reg [7:0] z80_dswa;
 reg [7:0] z80_dswb;
+// Truxton Invincibility force (truxton_invincible, instantiated
+// at the main RAM below where the state-word snoop signals are).
+wire invincible_force;
 reg [7:0] z80_tjump;
 reg [7:0] system;
 
@@ -150,17 +158,17 @@ always @ ( posedge clk_sys ) begin
 
     if ( pcb == 0 || pcb == 1 || pcb == 2 || pcb == 3 && scroll_debug == 1 ) begin
         // zerowing, hellfire, outzone, outzone conversion debug options
-        z80_dswa  <= sw0;
+        z80_dswa  <= { sw0[7:3], sw0[2] | invincible_force, sw0[1:0] };
         z80_dswb  <= { sw1[7], sw1[6] | scroll_debug, sw1[5:0] };
         system    <= { vbl, start2 | p1_buttons[3], start1 | p1_buttons[3], coin_b, coin_a, service, key_tilt, key_service };
     end else if ( pcb == 4 && scroll_debug == 1 ) begin
         // truxton debug options
-        z80_dswa  <= { sw0[7:3], sw0[2] | scroll_debug, sw0[1:0] };
+        z80_dswa  <= { sw0[7:3], sw0[2] | scroll_debug | invincible_force, sw0[1:0] };
         z80_dswb  <= sw1;
         system    <= { vbl, start2, start1, coin_b, coin_a, service, key_tilt, key_service };
     end else begin
         // default
-        z80_dswa  <= sw0;
+        z80_dswa  <= { sw0[7:3], sw0[2] | invincible_force, sw0[1:0] };
         z80_dswb  <= sw1;
         system    <= { vbl, start2, start1, coin_b, coin_a, service, key_tilt, key_service };
     end
@@ -1591,6 +1599,20 @@ wire [15:0] start_music = (start_stage == 3'd1) ? 16'd2 :
                           (start_stage == 3'd3) ? 16'd4 :
                           (start_stage == 3'd4) ? 16'd3 : 16'd0;
 wire ram_word_wr = ram_cs & !cpu_rw & !cpu_lds_n & !cpu_uds_n;
+// Truxton Invincibility (Syl, 2026-12-25): snoop the same state
+// word the Start Stage arm watches; force Test Mode (DSWA bit 2)
+// only while in game, so a persistent On never boots into the
+// service menu and DIP Display stays a separate switch.
+truxton_invincible u_truxton_invincible(
+    .clk           ( clk_sys                  ),
+    .rst           ( reset                    ),
+    .en            ( pcb == pcb_truxton       ),
+    .setting       ( truxton_invincible       ),
+    .state_wr      ( clk_10M && ram_word_wr &&
+                     cpu_a[23:1] == 23'h040e7f ),
+    .state_data    ( cpu_dout                 ),
+    .force_service ( invincible_force         )
+);
 // Fire Shark red-weapon snoop for smart Turbo Shot (see the
 // fs_1p/red_p1/red_p2 ports above and fireshark_red in
 // hdl/truxton_turbo.v). Observation only: nothing here feeds
