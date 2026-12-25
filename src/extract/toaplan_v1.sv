@@ -1370,10 +1370,17 @@ assign tile_pix = { tile_data[7-curr_x[2:0]], tile_data[15-curr_x[2:0]], tile_da
 
 wire [2:0] sprite_bit = sprite_x[2:0];
 wire [3:0] sprite_pix;
-// Rally Bike sprite bitplanes are bit-reversed vs the other games
+// Rally Bike (SCU) sprite bitplanes are in plane order {0,1,2,3},
+// unlike the FCU games' {3,2,1,0}, and the download_buffer lane
+// reversal puts the first file byte in dout[31:24] (last in [7:0]).
+// So Rally's plane 0 (colour bit 0) is the top byte and plane 3
+// (colour bit 3) the bottom byte: assemble MSB-first from
+// sprite_data[24+...] down to sprite_data[0+...], keeping the
+// within-byte bit reversal (~sprite_bit) the SCU layout needs.
+// The previous ascending order bit-reversed the colour index.
 assign sprite_pix = is_rally
-    ? { sprite_data[~sprite_bit], sprite_data[8+~sprite_bit],
-        sprite_data[16+~sprite_bit], sprite_data[24+~sprite_bit] }
+    ? { sprite_data[24+~sprite_bit], sprite_data[16+~sprite_bit],
+        sprite_data[8+~sprite_bit],  sprite_data[~sprite_bit] }
     : { sprite_data[7-sprite_bit], sprite_data[15-sprite_bit],
         sprite_data[23-sprite_bit], sprite_data[31-sprite_bit] };
 
