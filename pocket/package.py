@@ -13,7 +13,8 @@ several games (Syl, 2026-12-24: core renamed Toaplan V1, platform
 toaplan1, folder syltendo.Toaplan V1): each instance JSON carries
 its game id in MOD bits 6:4 (see truxton_adapter.v). Assembled
 ROMs (truxton.rom 2,113,536 bytes, outzone.rom, hellfire.rom
-and zerowing.rom 2,129,920 bytes each, fireshrk.rom 2,654,208
+zerowing.rom and zerowing1.rom 2,129,920 bytes each,
+fireshrk.rom 2,654,208
 bytes, built from
 the user's own zips with the bundled MRAs) belong in
 Assets/toaplan1/common/ on the card;
@@ -434,7 +435,7 @@ def hellfire_preset():
     return preset
 
 
-def zerowing_preset():
+def zerowing_preset(variant="main"):
     # Zero Wing (2P set, pcb 0) is horizontal like Hellfire: MOD
     # carries neither the vertical bit nor the dipflip xor
     # (0x8000), Flip Screen is the game's own DIP (DSWA bit 1,
@@ -448,6 +449,13 @@ def zerowing_preset():
     # entry last. The unused DSWA bit 0 and DSWB bit 15 are
     # covered by the Service Mode variable's mask so they cannot
     # leak 1; no grey Default entry.
+    # Alternative (Syl, 2026-12-25): the 1P set (zerowing1),
+    # alternating players with checkpoints and full power-down.
+    # Same board/layout/MOD; DSWA bit 0 becomes Cabinet, DSWB
+    # bit 15 Allow Continue, and Region widens to TJUMP bits
+    # 16,17 (Japan 0, USA 1, Europe 2/3). Presented as the
+    # Japan set, so Region defaults to Japan and the coin labels
+    # below are the non-Europe table, as on the main entry.
     variables = [
         # Coinage is region-conditional in MAME (the upstream MRA
         # ids flatten both tables: 7 ids for Coin A, 8 for Coin
@@ -465,7 +473,14 @@ def zerowing_preset():
                                 ("2 Coins/3 Credits", 0xC0)], 0),
         # Rank letters from the upstream MRA (B factory), with
         # MAME's plain meanings alongside, as in Hellfire.
-        dip("Difficulty", 3, 0x300, [("A (Easy)", 0x100), ("B (Normal) (default)", 0x000), ("C (Hard)", 0x200), ("D (Very Hard)", 0x300)], 1),
+        # Rank letters on the 2P set (B factory); the 1P set's
+        # MAME/upstream definitions use plain names only.
+        dip("Difficulty", 3, 0x300,
+            [("Easy", 0x100), ("Normal (default)", 0x000),
+             ("Hard", 0x200), ("Very Hard", 0x300)]
+            if variant == "1p" else
+            [("A (Easy)", 0x100), ("B (Normal) (default)", 0x000),
+             ("C (Hard)", 0x200), ("D (Very Hard)", 0x300)], 1),
         {"name": "Turbo Shot", "id": 13, "type": "check",
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
@@ -478,33 +493,59 @@ def zerowing_preset():
             [("200k 700k 500k+", 0x000),
              ("500k 1500k 1000k+", 0x400),
              ("500k Only", 0x800), ("None", 0xC00)], 0),
+        # 1P set only: Allow Continue (DSWB bit 15, Yes default).
+        *([check("Allow Continue", 12, 15, 0, True)]
+          if variant == "1p" else []),
         # "No Death Mode" in the upstream MRA (MAME calls the
         # same bit Invulnerability), DSWB bit 14, Off by default.
         check("No Death Mode", 6, 14, 1 << 14, False),
         check("Demo Sounds", 7, 3, 0, True),
-        # Region is TJUMP bit 17 (0 USA, 1 Europe); the mask
-        # covers the whole TJUMP byte so the unused jumper bits
-        # are forced to 0 instead of leaking 1.
+        # Region mask covers the whole TJUMP byte so the unused
+        # jumper bits are forced to 0 instead of leaking 1.
+        # Main 2P set: TJUMP bit 17 (0 USA, 1 Europe). 1P set:
+        # bits 16,17 (Japan 0, USA 1, Europe 2 and 3; Europe
+        # offered once, at MAME's default value 3).
         dip("Region", 11, 0xFF0000,
+            [("Japan", 0x00000), ("USA", 0x10000),
+             ("Europe", 0x30000)]
+            if variant == "1p" else
             [("USA", 0x00000), ("Europe", 0x20000)], 0),
+        # 1P set only: Cabinet (DSWA bit 0, Upright default),
+        # in the display group before Flip Screen.
+        *([dip("Cabinet", 8, 0x1,
+               [("Cocktail", 0), ("Upright", 1)], 1)]
+          if variant == "1p" else []),
         check("Flip Screen", 9, 1, 2, False),
         # Service Mode (DSWA bit 2, "Test Mode" in the upstream
-        # MRA); mask also covers the unused DSWA bit 0 and DSWB
-        # bit 15, forced 0 in both states.
+        # MRA); on the main set the mask also covers the unused
+        # DSWA bit 0 and DSWB bit 15, forced 0 in both states.
+        # On the 1P set those bits are Cabinet / Allow Continue.
         {"name": "Service Mode", "id": 10, "type": "check",
          "enabled": True, "persist": True, "address": "0xfa000000",
-         "mask": hex((~(0x8005)) & 0xFFFFFFFF), "defaultval": 0,
-         "value": 4, "value_off": 0},
+         "mask": hex((~(0x0004 if variant == "1p"
+                        else 0x8005)) & 0xFFFFFFFF),
+         "defaultval": 0, "value": 4, "value_off": 0},
     ]
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
-    validate_interact_preset(
-        preset,
-        ["Coin A", "Coin B", "Difficulty", "Turbo Shot", "Lives",
-         "Bonus Life", "No Death Mode", "Demo Sounds", "Region",
-         "Flip Screen", "Service Mode"],
-        0x000000,  # DSWA=00 DSWB=00 TJUMP=00 (USA)
-        rotate_default=None)  # horizontal: no Rotate screen entry
+    if variant == "1p":
+        validate_interact_preset(
+            preset,
+            ["Coin A", "Coin B", "Difficulty", "Turbo Shot",
+             "Lives", "Bonus Life", "Allow Continue",
+             "No Death Mode", "Demo Sounds", "Region", "Cabinet",
+             "Flip Screen", "Service Mode"],
+            0x000001,  # DSWA=01 DSWB=00 TJUMP=00 (Japan, Upright)
+            rotate_default=None)
+    else:
+        validate_interact_preset(
+            preset,
+            ["Coin A", "Coin B", "Difficulty", "Turbo Shot",
+             "Lives", "Bonus Life", "No Death Mode",
+             "Demo Sounds", "Region", "Flip Screen",
+             "Service Mode"],
+            0x000000,  # DSWA=00 DSWB=00 TJUMP=00 (USA)
+            rotate_default=None)
     return preset
 
 
@@ -912,6 +953,35 @@ MRA_ZEROWING = """<misterromdescription>
 </misterromdescription>
 """
 
+# Zero Wing (1P set) alternative MRA: same layout as the 2P
+# set in this core (audio at 0x200000, total 0x208000 -- the
+# consolidated upstream MRA pads to 0x288000, which this core
+# does not use); only the program pair and the Cabinet / Allow
+# Continue / Region switches differ. Region defaults to Japan.
+MRA_ZEROWING1 = (MRA_ZEROWING
+    .replace("<name>Zero Wing (2P Set)</name>",
+             "<name>Zero Wing (1P Set)</name>")
+    .replace("<setname>zerowing</setname>",
+             "<setname>zerowing1</setname>")
+    .replace("<region>USA</region>", "<region>Japan</region>")
+    .replace('<switches default="00,00,00,00,00,00,00,00">',
+             '<switches default="01,00,00,00,00,00,00,00">\n'
+             '        <dip name="Cabinet" bits="0" '
+             'ids="Cocktail,Upright"/>')
+    .replace('ids="B (Normal) (default),A (Easy),C (Hard),'
+             'D (Very Hard)"',
+             'ids="Normal (default),Easy,Hard,Very Hard"')
+    .replace('<dip name="Region" bits="17" ids="USA,Europe"/>',
+             '<dip name="Allow Continue" bits="15" '
+             'ids="Yes,No"/>\n'
+             '        <dip name="Region" bits="16,17" '
+             'ids="Japan,USA,Europe,Europe"/>')
+    .replace('zip="zerowing.zip"', 'zip="zerowing1.zip"')
+    .replace('<part name="o15-11ii.bin" crc="e697ecb9"',
+             '<part name="o15-11.rom" crc="6ff2b9a0"')
+    .replace('<part name="o15-12ii.bin" crc="b29ee3ad"',
+             '<part name="o15-12.rom" crc="9773e60b"'))
+
 # Fire Shark MRA follows the upstream vimana MRA; the audio part
 # is named hd647180_tp-017.8m as in current MAME sets (the
 # upstream MRA calls the same CRC hd647180.017), and the fourth
@@ -1218,7 +1288,7 @@ def main():
             "platform_ids": [PLATFORM], "shortname": "Toaplan V1",
             "description": "Toaplan V1 arcade games (Truxton / "
                            "Tatsujin, Out Zone, Hellfire, Fire "
-                           "Shark, Zero Wing, with Same! Same! Same!, Korea and China "
+                           "Shark, Zero Wing, with Zero Wing (1P), Same! Same! Same!, Korea and China "
                            "alternatives) for the "
                            "Analogue "
                            "Pocket, a Pocket port of Erin Olafson's "
@@ -1290,6 +1360,13 @@ def main():
          fireshark_preset, INPUT, ""),
         ("Zero Wing", "zerowing.rom", "0x8000", MRA_ZEROWING,
          zerowing_preset, INPUT_ZEROWING, ""),
+        # Zero Wing (1P set) alternative (Syl, 2026-12-25):
+        # same MOD 0x8000, mirrored presets under
+        # _alternatives/ like the Fire Shark alternatives.
+        ("Zero Wing (1P)", "zerowing1.rom", "0x8000",
+         MRA_ZEROWING1,
+         lambda: zerowing_preset("1p"), INPUT_ZEROWING,
+         "_alternatives/"),
         # Fire Shark alternatives (Syl's curated five,
         # 2026-12-24): same MOD 0x8055, mirrored presets under
         # _alternatives/ like Salamander's version J.
@@ -1328,7 +1405,8 @@ def main():
         "instance JSONs: truxton.rom 2,113,536 bytes (0x204000),\n"
         "outzone.rom 2,129,920 bytes (0x208000),\n"
         "hellfire.rom 2,129,920 bytes (0x208000),\n"
-        "zerowing.rom 2,129,920 bytes (0x208000),\n"
+        "zerowing.rom and zerowing1.rom 2,129,920 bytes\n"
+        "(0x208000) each,\n"
         "fireshrk.rom 2,654,208 bytes (0x288000), and the Fire\n"
         "Shark alternatives samesame2.rom, samesame.rom,\n"
         "fireshrkd.rom, fireshrkdh.rom, samesamecn.rom,\n"

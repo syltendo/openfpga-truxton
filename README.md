@@ -35,6 +35,9 @@ Truxton also has non-persistent **Start Stage** (1–5) and
 2026-12-25 (Stage 3 / Loop 2), hardware test pending.
 Hellfire and Zero Wing are horizontal: Shot on B, Shot Direction
 (Hellfire) or Shield (Zero Wing) on A, no Rotate screen setting.
+Zero Wing also has a (1P) alternative (alternating players,
+checkpoints, Cabinet and Allow Continue settings, Region
+Japan/USA/Europe), next to the five Fire Shark alternatives.
 No ROMs are included and there is no release yet.
 
 Layout:
