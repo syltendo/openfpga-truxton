@@ -12,8 +12,9 @@ Syl's signature icon.bin, shared by his other cores. One core,
 several games (Syl, 2026-12-24: core renamed Toaplan V1, platform
 toaplan1, folder syltendo.Toaplan V1): each instance JSON carries
 its game id in MOD bits 6:4 (see truxton_adapter.v). Assembled
-ROMs (truxton.rom 2,113,536 bytes, outzone.rom and hellfire.rom
-2,129,920 bytes each, fireshrk.rom 2,654,208 bytes, built from
+ROMs (truxton.rom 2,113,536 bytes, outzone.rom, hellfire.rom
+and zerowing.rom 2,129,920 bytes each, fireshrk.rom 2,654,208
+bytes, built from
 the user's own zips with the bundled MRAs) belong in
 Assets/toaplan1/common/ on the card;
 never shipped in this zip.
@@ -433,6 +434,80 @@ def hellfire_preset():
     return preset
 
 
+def zerowing_preset():
+    # Zero Wing (2P set, pcb 0) is horizontal like Hellfire: MOD
+    # carries neither the vertical bit nor the dipflip xor
+    # (0x8000), Flip Screen is the game's own DIP (DSWA bit 1,
+    # default OFF) and there is no Rotate screen entry -- the
+    # status bit only gates the scaler rotation for vertical
+    # games, so it would be a dead toggle here. DIP values follow
+    # MAME's zerowing definitions, cross-checked against the
+    # upstream MRA; defaults are the MRA's (00,00,00 = USA).
+    # Menu order mirrors Hellfire: gameplay first, Turbo Shot
+    # after Difficulty, Region right after Demo Sounds, service
+    # entry last. The unused DSWA bit 0 and DSWB bit 15 are
+    # covered by the Service Mode variable's mask so they cannot
+    # leak 1; no grey Default entry.
+    variables = [
+        # Coinage is region-conditional in MAME (the upstream MRA
+        # ids flatten both tables: 7 ids for Coin A, 8 for Coin
+        # B). The labels below are the USA table, matching the
+        # default Region; Europe swaps in the other table (Coin A
+        # 1/1, 2/1, 3/1, 4/1; Coin B 1/2, 1/3, 1/4, 1/6), which
+        # the Pocket list cannot express per region.
+        dip("Coin A", 1, 0x30, [("1 Coin/1 Credit", 0x00),
+                                ("1 Coin/2 Credits", 0x10),
+                                ("2 Coins/1 Credit", 0x20),
+                                ("2 Coins/3 Credits", 0x30)], 0),
+        dip("Coin B", 2, 0xC0, [("1 Coin/1 Credit", 0x00),
+                                ("1 Coin/2 Credits", 0x40),
+                                ("2 Coins/1 Credit", 0x80),
+                                ("2 Coins/3 Credits", 0xC0)], 0),
+        # Rank letters from the upstream MRA (B factory), with
+        # MAME's plain meanings alongside, as in Hellfire.
+        dip("Difficulty", 3, 0x300, [("A (Easy)", 0x100), ("B (Normal) (default)", 0x000), ("C (Hard)", 0x200), ("D (Very Hard)", 0x300)], 1),
+        {"name": "Turbo Shot", "id": 13, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfb000000",
+         "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
+         "value": 1 << 13, "value_off": 0},
+        dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
+                                 ("4", 0x2000), ("2", 0x3000)], 0),
+        # "Extend" in the upstream MRA; Bonus Life for menu
+        # consistency, schedules from MAME.
+        dip("Bonus Life", 4, 0xC00,
+            [("200k 700k 500k+", 0x000),
+             ("500k 1500k 1000k+", 0x400),
+             ("500k Only", 0x800), ("None", 0xC00)], 0),
+        # "No Death Mode" in the upstream MRA (MAME calls the
+        # same bit Invulnerability), DSWB bit 14, Off by default.
+        check("No Death Mode", 6, 14, 1 << 14, False),
+        check("Demo Sounds", 7, 3, 0, True),
+        # Region is TJUMP bit 17 (0 USA, 1 Europe); the mask
+        # covers the whole TJUMP byte so the unused jumper bits
+        # are forced to 0 instead of leaking 1.
+        dip("Region", 11, 0xFF0000,
+            [("USA", 0x00000), ("Europe", 0x20000)], 0),
+        check("Flip Screen", 9, 1, 2, False),
+        # Service Mode (DSWA bit 2, "Test Mode" in the upstream
+        # MRA); mask also covers the unused DSWA bit 0 and DSWB
+        # bit 15, forced 0 in both states.
+        {"name": "Service Mode", "id": 10, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfa000000",
+         "mask": hex((~(0x8005)) & 0xFFFFFFFF), "defaultval": 0,
+         "value": 4, "value_off": 0},
+    ]
+    preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
+                           "messages": None}}
+    validate_interact_preset(
+        preset,
+        ["Coin A", "Coin B", "Difficulty", "Turbo Shot", "Lives",
+         "Bonus Life", "No Death Mode", "Demo Sounds", "Region",
+         "Flip Screen", "Service Mode"],
+        0x000000,  # DSWA=00 DSWB=00 TJUMP=00 (USA)
+        rotate_default=None)  # horizontal: no Rotate screen entry
+    return preset
+
+
 def fireshark_preset(variant="main"):
     # Fire Shark (TP-017, pcb 5) is vertical like Truxton/Out
     # Zone: MOD 0x8055 (vertical + dipflip xor + pcb 5), Flip
@@ -762,6 +837,81 @@ MRA_HELLFIRE = """<misterromdescription>
 </misterromdescription>
 """
 
+# Zero Wing MRA follows the upstream 2P-set MRA; coin ids are the
+# USA table only (the upstream ids flatten MAME's
+# region-conditional coinage into 7/8 entries for a 2-bit switch,
+# which no MRA reader can show), and the fourth button is
+# dropped: upstream "Slow Scroll" is a debug feature this core
+# does not expose (it also ORs into both Start bits in the game
+# logic, pcb 0 branch of toaplan_v1.sv).
+MRA_ZEROWING = """<misterromdescription>
+    <name>Zero Wing (2P Set)</name>
+    <setname>zerowing</setname>
+    <rbf>toaplan1</rbf>
+    <mameversion>0254</mameversion>
+    <year>1989</year>
+    <manufacturer>Toaplan</manufacturer>
+    <players>2</players>
+    <joystick>8-way</joystick>
+    <rotation>Horizontal</rotation>
+    <region>USA</region>
+
+    <switches default="00,00,00,00,00,00,00,00">
+        <dip name="Flip Screen" bits="1" ids="Off,On"/>
+        <dip name="Service Mode" bits="2" ids="Off,On"/>
+        <dip name="Demo Sounds" bits="3" ids="On,Off"/>
+        <dip name="Coin A" bits="4,5" ids="1/1,1/2,2/1,2/3"/>
+        <dip name="Coin B" bits="6,7" ids="1/1,1/2,2/1,2/3"/>
+        <dip name="Difficulty" bits="8,9" ids="B (Normal) (default),A (Easy),C (Hard),D (Very Hard)"/>
+        <dip name="Bonus Life" bits="10,11" ids="200k 700k 500k+,500k 1500k 1000k+,500k Only,None"/>
+        <dip name="Lives" bits="12,13" ids="3,5,4,2"/>
+        <dip name="No Death Mode" bits="14" ids="Off,On"/>
+        <dip name="Region" bits="17" ids="USA,Europe"/>
+    </switches>
+
+    <buttons names="Shot,Shield,-,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
+
+    <rom index="1">
+        <part>00</part>
+    </rom>
+
+    <rom index="0" zip="zerowing.zip" md5="None">
+        <!-- maincpu - starts at 0x0 -->
+        <interleave output="16">
+            <part name="o15-11ii.bin" crc="e697ecb9" map="01"/>
+            <part name="o15-12ii.bin" crc="b29ee3ad" map="10"/>
+        </interleave>
+        <part repeat="0x30000"> FF</part>
+        <interleave output="16">
+            <part name="o15-09.rom" crc="13764e95" map="01"/>
+            <part name="o15-10.rom" crc="351ba71a" map="10"/>
+        </interleave>
+
+        <!-- gfx1 - starts at 0x80000 -->
+        <interleave output="32">
+            <part name="o15-05.rom" crc="4e5dd246" map="0001"/>
+            <part name="o15-06.rom" crc="c8c6d428" map="0010"/>
+            <part name="o15-07.rom" crc="efc40e99" map="0100"/>
+            <part name="o15-08.rom" crc="1b019eab" map="1000"/>
+        </interleave>
+        <part repeat="0x80000"> FF</part>
+
+        <!-- gfx2 - starts at 0x180000 -->
+        <interleave output="32">
+            <part name="o15-03.rom" crc="7f245fd3" map="0001"/>
+            <part name="o15-04.rom" crc="0b1a1289" map="0010"/>
+            <part name="o15-01.rom" crc="70570e43" map="0100"/>
+            <part name="o15-02.rom" crc="724b487f" map="1000"/>
+        </interleave>
+
+        <!-- audiocpu - starts at 0x200000 -->
+        <part name="o15-13.rom" crc="e7b72383"/>
+
+        <!-- Total 0x208000 bytes -->
+    </rom>
+</misterromdescription>
+"""
+
 # Fire Shark MRA follows the upstream vimana MRA; the audio part
 # is named hd647180_tp-017.8m as in current MAME sets (the
 # upstream MRA calls the same CRC hd647180.017), and the fourth
@@ -999,10 +1149,11 @@ INPUT = {
 }
 
 # The core input.json above is shared by every game (Shot/Bomb);
-# the per-instance Input preset carries Hellfire's second button
-# name, Shot Direction on A, with the same physical mapping
-# (button map 0xFFFF01 in every instance: Shot on B, second
-# button on A). Turbo Shot pulses Shot only, never Direction.
+# the per-instance Input preset carries Hellfire's and Zero
+# Wing's second button names, Shot Direction and Shield on A,
+# with the same physical mapping (button map 0xFFFF01 in every
+# instance: Shot on B, second button on A). Turbo Shot pulses
+# Shot only, never Direction or Shield.
 INPUT_HELLFIRE = {
     "input": {
         "magic": "APF_VER_1",
@@ -1018,6 +1169,21 @@ INPUT_HELLFIRE = {
     }
 }
 
+
+INPUT_ZEROWING = {
+    "input": {
+        "magic": "APF_VER_1",
+        "controllers": [{
+            "type": "default",
+            "mappings": [
+                {"id": 0, "name": "Shot", "key": "pad_btn_b"},
+                {"id": 1, "name": "Shield", "key": "pad_btn_a"},
+                {"id": 2, "name": "Coin", "key": "pad_btn_select"},
+                {"id": 3, "name": "Start", "key": "pad_btn_start"},
+            ],
+        }],
+    }
+}
 
 def main():
     ap = argparse.ArgumentParser()
@@ -1052,7 +1218,7 @@ def main():
             "platform_ids": [PLATFORM], "shortname": "Toaplan V1",
             "description": "Toaplan V1 arcade games (Truxton / "
                            "Tatsujin, Out Zone, Hellfire, Fire "
-                           "Shark, with Same! Same! Same!, Korea and China "
+                           "Shark, Zero Wing, with Same! Same! Same!, Korea and China "
                            "alternatives) for the "
                            "Analogue "
                            "Pocket, a Pocket port of Erin Olafson's "
@@ -1097,13 +1263,15 @@ def main():
                 # (bit 2, rotation sense: without it the upright
                 # image is upside down, hardware 2026-12-24) +
                 # game id in bits 6:4 (see truxton_adapter.v),
-                # unity game volume in bits 15:8. Hellfire is
-                # horizontal, so neither bit 0 nor bit 2 is set:
-                # Truxton 0x8045, Out Zone 0x8025, Fire Shark
-                # 0x8055, Hellfire 0x8030 (pcb in bits 6:4).
+                # unity game volume in bits 15:8. Hellfire and
+                # Zero Wing are horizontal, so neither bit 0
+                # nor bit 2 is set: Truxton 0x8045, Out Zone
+                # 0x8025, Fire Shark 0x8055, Hellfire 0x8030,
+                # Zero Wing 0x8000 (pcb in bits 6:4).
                 {"address": "0xf9000000", "data": mod},
                 # Button map: Shot on B, second button on A
-                # (Bomb, or Shot Direction in Hellfire)
+                # (Bomb, Shot Direction in Hellfire, Shield
+                # in Zero Wing)
                 {"address": "0xfc000000", "data": "0xFFFF01"},
             ],
         }}
@@ -1120,6 +1288,8 @@ def main():
          hellfire_preset, INPUT_HELLFIRE, ""),
         ("Fire Shark", "fireshrk.rom", "0x8055", MRA_FIRESHARK,
          fireshark_preset, INPUT, ""),
+        ("Zero Wing", "zerowing.rom", "0x8000", MRA_ZEROWING,
+         zerowing_preset, INPUT_ZEROWING, ""),
         # Fire Shark alternatives (Syl's curated five,
         # 2026-12-24): same MOD 0x8055, mirrored presets under
         # _alternatives/ like Salamander's version J.
@@ -1158,6 +1328,7 @@ def main():
         "instance JSONs: truxton.rom 2,113,536 bytes (0x204000),\n"
         "outzone.rom 2,129,920 bytes (0x208000),\n"
         "hellfire.rom 2,129,920 bytes (0x208000),\n"
+        "zerowing.rom 2,129,920 bytes (0x208000),\n"
         "fireshrk.rom 2,654,208 bytes (0x288000), and the Fire\n"
         "Shark alternatives samesame2.rom, samesame.rom,\n"
         "fireshrkd.rom, fireshrkdh.rom, samesamecn.rom,\n"
