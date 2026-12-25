@@ -202,7 +202,7 @@ wire [15:0] core_ioctl_index;
 wire [15:0] joy0, joy1;
 wire [ 7:0] sw0, sw1, sw2;
 wire [ 3:0] pcb;
-wire        samesame_1p, red_p1, red_p2;
+wire        samesame_1p, turbo_suspend_p1, turbo_suspend_p2;
 wire        turbo_68k, swap_p1p2, scroll_debug, status19;
 wire [ 1:0] opl2_volume;
 wire [ 3:0] hs_offset, vs_offset, hs_width, vs_width;
@@ -433,22 +433,24 @@ truxton_reset u_reset(
 // pad 2 are both covered. Held is gated with the Pocket-menu pause
 // so the pulse train restarts cleanly on menu close.
 //
-// Smart suspension on Fire Shark (Syl, 2026-12-25): the red
-// weapon is a continuous flamethrower that needs Shot held
-// steady to reach full length, so while a player has it
-// equipped (red_p1/red_p2 from the work-RAM snoop in
+// Smart suspension (Syl, 2026-12-25): Fire Shark's red
+// flamethrower needs Shot held steady to reach full length,
+// and Truxton's blue homing weapon is destroyed by releasing
+// Shot, so while a player has either equipped
+// (turbo_suspend_p1/p2 from the work-RAM snoops in
 // toaplan_v1, always 0 on other games) that player's Shot
 // passes through unpulsed, like the Mega Drive port's rapid-
-// fire suppression. Blue/green keep the pulse train, and it
-// resumes on the first frame tick after switching away from
-// red. The menu label is "Turbo Shot (smart)" on Fire Shark.
+// fire suppression on Fire Shark. The other weapons keep the
+// pulse train, and it resumes on the first frame tick after
+// switching away. The menu label is "Turbo Shot (smart)" on
+// Fire Shark and Truxton.
 // Rally Bike (pcb 7) has no Shot: button 0 is Accelerator,
 // never pulse it. Demon's World (pcb 8) has no Turbo Shot setting (Syl,
 // 2026-12-25): its PCB Rapid Shot button covers it, and the
 // uncovered status bit leaks 1, so gate it off here.
 wire turbo_en = status[13] & (pcb != 4'd8) & (pcb != 4'd7);
-wire turbo_en_a = turbo_en & ~red_p1;
-wire turbo_en_b = turbo_en & ~red_p2;
+wire turbo_en_a = turbo_en & ~turbo_suspend_p1;
+wire turbo_en_b = turbo_en & ~turbo_suspend_p2;
 reg  vbl_z;
 wire frame_tick = vbl & ~vbl_z;
 always @(posedge clk_sys) vbl_z <= game_reset ? 1'b0 : vbl;
@@ -524,8 +526,8 @@ toaplan_v1 u_core(
     .truxton_invincible ( status[20] ),
     .truxton_in_game    ( truxton_in_game ),
     .fs_1p          ( samesame_1p    ),
-    .red_p1         ( red_p1         ),
-    .red_p2         ( red_p2         ),
+    .turbo_suspend_p1 ( turbo_suspend_p1 ),
+    .turbo_suspend_p2 ( turbo_suspend_p2 ),
     .ioctl_download ( core_ioctl_download ),
     .ioctl_wr       ( core_ioctl_wr  ),
     .ioctl_addr     ( core_ioctl_addr ),

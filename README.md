@@ -38,18 +38,24 @@ frame in five (~11.5 Hz); the second button (Bomb, or Shot
 Direction in Hellfire, Shield in Zero Wing) is never pulsed.
 Demon's World has no Turbo Shot setting: its PCB already has a
 native Rapid Shot button.
-On Fire Shark the setting is **Turbo Shot (smart)**: the pulse
-train suspends itself while the red flamethrower is equipped
-(it needs Shot held steady to reach full length) and resumes
-for the blue and green weapons, simulation-proven 2026-12-25,
-hardware test pending.
-Truxton also has non-persistent **Start Stage** (1–5) and
+On Fire Shark and Truxton the setting is **Turbo Shot
+(smart)**: the pulse train suspends itself while Fire Shark's
+red flamethrower (it needs Shot held steady to reach full
+length) or Truxton's blue homing weapon (releasing Shot
+destroys it) is equipped, and resumes for the other weapons,
+simulation-proven 2026-12-25, hardware test pending.
+Truxton also has non-persistent **Start Stage** (1 Blue,
+Yellow, and Red; 2 Orchid and Purple; 3 Poison Asteroid;
+4 Galaxy Pool; 5 Magman Asteroid) and
 **Start Loop** (1–3) settings after Turbo Shot, simulation-proven
 2026-12-25 (Stage 3 / Loop 2); changing Stage or Loop reboots
 the game like a DIP change (stretched reset, truxton_reset) and
 then goes straight into the chosen stage, skipping the boot
-warning and title screen (truxton_autostart), hardware retest
-pending. Truxton also has a persistent
+warning and title screen (truxton_autostart; first version
+still showed both on hardware, reworked 2026-12-25 with a
+longer warning-skip hold and a sequence that waits for the
+menu to close and survives a menu-exit reset), hardware
+retest pending. Truxton also has a persistent
 **Invincibility** setting (Off by default, after Allow Continue),
 like the other games: it has no dedicated DIP switch (that bit
 is DIP Display), so it forces the Test Mode switch in a real

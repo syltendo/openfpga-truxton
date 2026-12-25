@@ -168,9 +168,10 @@ def validate_interact_preset(preset, expected_order, composed,
     flip = by_name["Flip Screen"]
     if flip["defaultval"] != 0:
         sys.exit("Flip Screen must default OFF")
-    # Fire Shark carries the smart variant (suspended while the
-    # red flamethrower is equipped, Syl 2026-12-25); same id,
-    # address and persistence either way.
+    # Fire Shark and Truxton carry the smart variant (suspended
+    # while the red flamethrower / blue homing weapon is
+    # equipped, Syl 2026-12-25); same id, address and
+    # persistence either way.
     # Demon's World carries no Turbo Shot (Syl, 2026-12-25):
     # the PCB has a native Rapid Shot button, so the setting
     # was redundant. Its preset simply omits the variable and
@@ -209,7 +210,9 @@ def validate_interact_preset(preset, expected_order, composed,
         if (stage["address"] != "0xfb000000" or stage["persist"]
                 or stage["defaultval"] != 0
                 or [o["name"] for o in stage["options"]] !=
-                ["1", "2", "3", "4", "5"]
+                ["1 Blue, Yellow, and Red", "2 Orchid and Purple",
+                 "3 Poison Asteroid", "4 Galaxy Pool",
+                 "5 Magman Asteroid"]
                 or [int(o["value"], 16) for o in stage["options"]] !=
                 [i << 14 for i in range(5)]):
             sys.exit("Start Stage must be a non-persistent status "
@@ -278,13 +281,18 @@ def truxton_preset():
                                 ("2 Coins/1 Credit", 0x80),
                                 ("2 Coins/3 Credits", 0xC0)], 0),
         dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
-        # Turbo Shot (Syl, 2026-12-24): status word bit 13, like
-        # Rotate screen on bit 2, so toggling it does not reset
-        # the core the way a DIP-word change would. Persistent,
-        # Off by default, right after Difficulty (same convention
-        # as Salamander). While On, a held Shot pulses one frame
-        # in five (~11.5 Hz); Bomb is never pulsed.
-        {"name": "Turbo Shot", "id": 13, "type": "check",
+        # Turbo Shot (smart) (Syl, 2026-12-24/25): status word
+        # bit 13, like Rotate screen on bit 2, so toggling it
+        # does not reset the core the way a DIP-word change
+        # would. Persistent, Off by default, right after
+        # Difficulty (same convention as Salamander). While On,
+        # a held Shot pulses one frame in five (~11.5 Hz); Bomb
+        # is never pulsed. Smart: the pulse train suspends
+        # itself while the blue homing weapon is equipped
+        # (releasing Shot destroys it, like Fire Shark's red
+        # flamethrower needs Shot held steady) and resumes
+        # for the other weapons.
+        {"name": "Turbo Shot (smart)", "id": 13, "type": "check",
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
          "value": 1 << 13, "value_off": 0},
@@ -296,7 +304,13 @@ def truxton_preset():
         # the chosen stage, skipping warning and title
         # (truxton_autostart). Attract and continue are untouched
         # (see toaplan_v1.sv substitution block).
-        status_list("Start Stage", 14, 14, ["1", "2", "3", "4", "5"]),
+        # Stage names given by Syl 2026-12-25, numbered like
+        # Salamander's; "1 Blue, Yellow, and Red" is exactly the
+        # 23-character APF list-option limit.
+        status_list("Start Stage", 14, 14,
+                    ["1 Blue, Yellow, and Red", "2 Orchid and Purple",
+                     "3 Poison Asteroid", "4 Galaxy Pool",
+                     "5 Magman Asteroid"]),
         status_list("Start Loop", 15, 17, ["1", "2", "3"]),
         dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
                                  ("4", 0x2000), ("2", 0x3000)], 0),
@@ -362,7 +376,7 @@ def truxton_preset():
                            "messages": None}}
     validate_interact_preset(
         preset,
-        ["Coin A", "Coin B", "Difficulty", "Turbo Shot",
+        ["Coin A", "Coin B", "Difficulty", "Turbo Shot (smart)",
          "Start Stage", "Start Loop", "Lives",
          "Bonus Life", "Allow Continue", "Invincibility",
          "Demo Sounds", "Region", "Cabinet", "Flip Screen",

@@ -55,16 +55,19 @@ module toaplan_v1
     // truxton_invincible.v.
     input  wire        truxton_invincible,
     output wire        truxton_in_game,
-    // Fire Shark smart Turbo Shot (Syl, 2026-12-25): fs_1p flags
-    // the Same! Same! Same! 1P set (MOD bit 3, player struct at a
-    // different RAM address); red_p1/red_p2 report the red
-    // flamethrower equipped per player, snooped from work RAM
-    // (fireshark_red, hdl/truxton_turbo.v), so the top level can
-    // suspend the turbo pulse train while it is equipped. Both
-    // outputs are 0 on every other pcb.
+    // Smart Turbo Shot (Syl, 2026-12-25): fs_1p flags the
+    // Same! Same! Same! 1P set (MOD bit 3, player struct at a
+    // different RAM address); turbo_suspend_p1/p2 report a
+    // weapon that needs Shot held steady -- Fire Shark's red
+    // flamethrower per player, Truxton's blue homing weapon
+    // (single alternating player object, so it gates both) --
+    // snooped from work RAM (fireshark_red / truxton_blue,
+    // hdl/truxton_turbo.v), so the top level can suspend the
+    // turbo pulse train while it is equipped. Both outputs
+    // are 0 on every other pcb.
     input  wire        fs_1p,
-    output wire        red_p1,
-    output wire        red_p2,
+    output wire        turbo_suspend_p1,
+    output wire        turbo_suspend_p2,
 
     // Download interface (regenerated ioctl, byte-wide)
     input  wire        ioctl_download,
@@ -2161,10 +2164,13 @@ truxton_invincible u_truxton_invincible(
     .force_service ( invincible_force         ),
     .in_game_real  ( truxton_in_game          )
 );
-// Fire Shark red-weapon snoop for smart Turbo Shot (see the
-// fs_1p/red_p1/red_p2 ports above and fireshark_red in
+// Smart-Turbo weapon snoops (see the fs_1p/turbo_suspend
+// ports above and fireshark_red / truxton_blue in
 // hdl/truxton_turbo.v). Observation only: nothing here feeds
 // back into the game logic.
+wire fs_red_p1, fs_red_p2, truxton_blue_w;
+assign turbo_suspend_p1 = fs_red_p1 | truxton_blue_w;
+assign turbo_suspend_p2 = fs_red_p2 | truxton_blue_w;
 fireshark_red u_fireshark_red(
     .clk      ( clk_sys                  ),
     .rst      ( reset                    ),
@@ -2175,8 +2181,18 @@ fireshark_red u_fireshark_red(
     .cpu_a    ( cpu_a[23:1]              ),
     .cpu_dout ( cpu_dout[7:0]            ),
     .vbl      ( vbl                      ),
-    .red_p1   ( red_p1                   ),
-    .red_p2   ( red_p2                   )
+    .red_p1   ( fs_red_p1                ),
+    .red_p2   ( fs_red_p2                )
+);
+truxton_blue u_truxton_blue(
+    .clk      ( clk_sys                  ),
+    .rst      ( reset                    ),
+    .en       ( pcb == pcb_truxton       ),
+    .cpu_cen  ( clk_10M                  ),
+    .ram_wr   ( ram_cs & !cpu_rw & !cpu_lds_n ),
+    .cpu_a    ( cpu_a[23:1]              ),
+    .cpu_dout ( cpu_dout[7:0]            ),
+    .blue     ( truxton_blue_w           )
 );
 reg  stage_arm;
 reg  [2:0] stage_bseq;   // port-B write sequencer, 0 = idle

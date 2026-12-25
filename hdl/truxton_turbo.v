@@ -217,3 +217,77 @@ end
 endmodule
 
 `default_nettype wire
+
+/*
+
+Truxton blue-weapon detector for smart Turbo Shot
+(Syl, 2026-12-25).
+
+Truxton's blue weapon (value 0x10) is the homing weapon: the
+player update (ROM 0x5b34) sets the spawn-request flag every
+frame Shot is held while it is active, and the dispatch
+(ROM 0x5f4e, table 0x5f72) routes active+4 = 0x14 to the
+cleanup at 0x64b6, which destroys all live homing objects.
+A one-frame-in-five turbo pulse therefore repeatedly
+destroys and respawns it -- Syl's hardware report -- so,
+like Fire Shark's red flamethrower, the top level suspends
+the pulse train (Shot passes through held steady) while
+blue is equipped, and resumes it for the other weapons
+(values 0 and 8, whose spawn timer makes each turbo pulse
+fire a salvo, harmless).
+
+Program facts (disassembly of Syl's truxton.rom, 2026-12-25):
+ - Single player object at 0x081820 (Truxton is alternating
+   2P; both players use it on their turn, and the respawn
+   template at ROM 0x5e20 resets the weapon to 0 each life,
+   so no per-player weapon state exists to track). Pending
+   weapon at +0x20 (0x081840), active weapon at +0x22
+   (0x081842), same offsets and 0/8/0x10 encoding as Fire
+   Shark, different colour assignment: bit 4 of the active
+   word's low byte is exactly "blue weapon active".
+ - Pickup (ROM 0x6a3c table): blue writes pending only, the
+   delayed switch at 0x611c moves pending to active once no
+   live shots remain, so snooping the active word keeps
+   turbo running until blue is really firing. Picking up
+   red/green while blue is active switches active
+   immediately and cleans up the homing objects.
+ - All writes to the active word are word writes or the
+   second cycle of the template long write, every one
+   strobing LDS with the value in the low byte. The boot
+   RAM test also writes here; the respawn template rewrites
+   it before gameplay, so a stale flag can only suspend
+   turbo on the title screen.
+ - No vblank latch: unlike Fire Shark's structs, this word
+   never exchanges owners mid-frame.
+
+This file license is GNU GPLv3.
+You can read the whole license file at http://www.gnu.org/licenses/
+
+*/
+
+`default_nettype none
+
+module truxton_blue(
+    input  wire        clk,
+    input  wire        rst,
+    input  wire        en,        // pcb == Truxton
+    input  wire        cpu_cen,   // clk_10M enable, write sample
+    input  wire        ram_wr,    // ram_cs & !cpu_rw & !cpu_lds_n
+    input  wire [23:1] cpu_a,     // word address
+    input  wire [7:0]  cpu_dout,  // low byte
+    output reg         blue
+);
+
+// Active-weapon word address (byte addr 0x081842 >> 1).
+localparam [23:1] ADDR_ACTIVE = 23'h040c21;
+
+always @(posedge clk) begin
+    if( rst )
+        blue <= 1'b0;
+    else if( en & cpu_cen & ram_wr & (cpu_a == ADDR_ACTIVE) )
+        blue <= cpu_dout[4];
+end
+
+endmodule
+
+`default_nettype wire

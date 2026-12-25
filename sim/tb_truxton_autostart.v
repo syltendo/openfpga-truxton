@@ -1,10 +1,12 @@
 `default_nettype none
 // Unit test for truxton_autostart: a Start Stage/Loop change
-// injects Down (warning skip), then Coin A, then repeated
-// Start 1P pulses until a real game reports in_game; menu
-// open freezes the sequence; Service/DIP Display (en=0), a
-// DIP reset mid-sequence, and no game after one retry all
-// stop injection; cold boot injects nothing.
+// waits for reset release AND Pocket menu close, then injects
+// Down for 120 frames (warning skip with margin), Coin A at
+// 126/486/846, Start 1P every 30 frames from 136 until a real
+// game reports in_game or frame 960. A reset mid-sequence
+// restarts it (PocketOS menu-exit reset); Service/DIP Display
+// (en=0) cancels only once the menu closes with it still off;
+// cold boot injects nothing.
 // Run: iverilog -o /tmp/tb_auto sim/tb_truxton_autostart.v \
 //        hdl/truxton_autostart.v && vvp /tmp/tb_auto
 `timescale 1ns/1ps
@@ -66,21 +68,28 @@ module tb_truxton_autostart;
         // Cold boot: no injection, however long we wait.
         tick(100); check(16'd0, "cold boot idle");
 
-        // Stage 1 -> 2: Down held from reset release.
+        // Stage change inside the Pocket menu: reset releases
+        // while the menu is open, sequence must wait for the
+        // menu to close, then Down from frame 0.
+        osd_shown = 1;
         change_stage(5'b00001);
-        check(DOWN, "down at reset release");
-        tick(71);  check(DOWN, "down frame 71");
-        tick(1);   check(16'd0, "down released frame 72");
-        tick(5);   check(16'd0, "idle frame 77");
-        tick(1);   check(COIN, "coin frame 78");
-        tick(4);   check(COIN, "coin frame 82");
-        tick(1);   check(16'd0, "coin released frame 83");
-        tick(4);   check(16'd0, "idle frame 87");
-        tick(1);   check(START, "start frame 88");
-        tick(4);   check(START, "start frame 92");
-        tick(1);   check(16'd0, "start released frame 93");
-        tick(24);  check(16'd0, "idle frame 117");
-        tick(1);   check(START, "start repeat frame 118");
+        check(16'd0, "menu open, waiting");
+        tick(200); check(16'd0, "menu open, still waiting");
+        osd_shown = 0;
+        repeat (2) @(negedge clk);
+        check(DOWN, "down at menu close");
+        tick(119); check(DOWN, "down frame 119");
+        tick(1);   check(16'd0, "down released frame 120");
+        tick(5);   check(16'd0, "idle frame 125");
+        tick(1);   check(COIN, "coin frame 126");
+        tick(4);   check(COIN, "coin frame 130");
+        tick(1);   check(16'd0, "coin released frame 131");
+        tick(4);   check(16'd0, "idle frame 135");
+        tick(1);   check(START, "start frame 136");
+        tick(4);   check(START, "start frame 140");
+        tick(1);   check(16'd0, "start released frame 141");
+        tick(24);  check(16'd0, "idle frame 165");
+        tick(1);   check(START, "start repeat frame 166");
 
         // Game starts: injection stops at once, stays stopped.
         in_game = 1;
@@ -90,44 +99,51 @@ module tb_truxton_autostart;
         in_game = 0;
         tick(50);  check(16'd0, "no retrigger without change");
 
-        // Menu open freezes the counter and the injection.
+        // Reset mid-sequence (menu-exit reset) restarts it.
         change_stage(5'b00010);
         check(DOWN, "down again stage 3");
-        tick(10);
-        osd_shown = 1;
-        repeat (2) @(negedge clk);
-        check(16'd0, "menu open, no injection");
-        tick(100);
-        osd_shown = 0;
-        repeat (2) @(negedge clk);
-        check(DOWN, "counter froze during menu");
-        tick(62);  check(16'd0, "down ends after menu freeze");
-
-        // DIP reset mid-sequence cancels.
-        tick(6);   check(COIN, "coin before DIP reset");
+        tick(50);
         @(negedge clk); rst = 1;
         repeat (4) @(negedge clk);
         rst = 0;
-        tick(100); check(16'd0, "DIP reset cancelled sequence");
+        repeat (2) @(negedge clk);
+        check(DOWN, "down restarted after reset");
+        tick(119); check(DOWN, "down frame 119 after restart");
+        tick(7);   check(COIN, "coin after restart");
 
-        // Service/DIP Display (en=0): change does nothing.
-        en = 0;
+        // Service DIP on in the same menu session: sequence
+        // survives while the menu is open, cancels on close
+        // with en still off; turning it back off before close
+        // lets the sequence run.
+        osd_shown = 1;
         change_stage(5'b00011);
-        tick(100); check(16'd0, "service DIP, no injection");
+        en = 0;
+        tick(50);  check(16'd0, "service on, menu open");
         en = 1;
-        tick(100); check(16'd0, "no stale trigger after en returns");
+        osd_shown = 0;
+        repeat (2) @(negedge clk);
+        check(DOWN, "service back off, sequence runs");
+        in_game = 1;
+        repeat (2) @(negedge clk);
+        in_game = 0;
 
-        // No game ever starts: one coin/start retry, then give up.
+        osd_shown = 1;
         change_stage(5'b00100);
-        check(DOWN, "down stage 5");
-        tick(72);  check(16'd0, "down done");
-        tick(6);   check(COIN, "coin first attempt");
-        tick(132); check(16'd0, "idle frame 210");
-        tick(1);   check(16'd0, "retry count 72");
-        tick(6);   check(COIN, "coin retry frame 78");
-        tick(10);  check(START, "start retry frame 88");
-        tick(122); check(16'd0, "idle retry frame 210");
-        tick(1);   check(16'd0, "gave up");
+        en = 0;
+        osd_shown = 0;
+        repeat (4) @(negedge clk);
+        tick(200); check(16'd0, "service on at close, cancelled");
+        en = 1;
+        tick(200); check(16'd0, "no stale trigger after en returns");
+
+        // No game ever starts: coin repeats at 486 and 846,
+        // Start keeps pulsing, give up after frame 960.
+        change_stage(5'b00101);
+        check(DOWN, "down loop change");
+        tick(486); check(COIN, "coin repeat frame 486");
+        tick(360); check(COIN, "coin repeat frame 846");
+        tick(70);  check(START, "start frame 916");
+        tick(45);  check(16'd0, "gave up after 960");
         tick(200); check(16'd0, "stays given up");
 
         if( errors == 0 ) $display("PASS tb_truxton_autostart");

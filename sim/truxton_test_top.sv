@@ -110,8 +110,8 @@ toaplan_v1 u_core
     .truxton_invincible(1'b0),
     .truxton_in_game(),
     .fs_1p(1'b0),
-    .red_p1(),
-    .red_p2(),
+    .turbo_suspend_p1(),
+    .turbo_suspend_p2(),
 
     .ioctl_download(ioctl_download),
     .ioctl_wr(ioctl_wr),
