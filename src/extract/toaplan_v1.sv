@@ -760,15 +760,20 @@ end
 reg [15:0] scroll_x [3:0];
 reg [15:0] scroll_y [3:0];
 
-// Zero Wing red kill flash (Syl, 2026-12-25): on a kill the
-// vblank routine writes 0x8000 then 0x0680 to layer 1's Y
-// scroll; the normal shadow has bit 15 set (starfield half)
-// and the 0x0680 restore write is the red frame (hardware
-// polarity check). With Disable Red Flash on, zerowing_flash
-// sets bit 15 on the write so the red half is never shown;
-// off (default) is the original behaviour.
+// Zero Wing red kill flash (Syl, 2026-12-25): the vblank
+// routine copies the scroll shadows, then on a kill adds
+// 0x8000 (0x0680 flipped) to layer 1's Y scroll; the scroll
+// block reads back as 0 here, so the flash write lands as that
+// absolute value. With Disable Red Flash on, zerowing_flash
+// replaces the standalone flash write with the remembered
+// shadow copy, so the red half is never shown; off (default)
+// is the original behaviour. See zerowing_flash.v for why
+// forcing bit 15 either way failed on hardware.
 wire [15:0] scroll_value;
 zerowing_flash u_zerowing_flash(
+    .clk           ( clk_sys           ),
+    .reset         ( reset             ),
+    .wr_en         ( scroll_cs & clk_10M & ~cpu_rw ),
     .disable_flash ( disable_red_flash ),
     .pcb           ( pcb               ),
     .layer         ( cpu_a[3:2]        ),

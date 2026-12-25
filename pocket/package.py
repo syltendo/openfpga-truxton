@@ -554,11 +554,13 @@ def zerowing_preset(variant="main"):
          "value": 1 << 13, "value_off": 0},
         # Disable Red Flash (Syl, 2026-12-25): both arcade sets
         # flash the screen solid red for one frame on every
-        # kill (layer 1 Y scroll +0x8000, ROM 0x186). Persistent
-        # status bit 19, Off by default so the original effect
-        # stays; On sets the starfield bit in the HDL
-        # (zerowing_flash) without rebooting. Right after Turbo
-        # Shot, like Truxton's Start Stage/Loop.
+        # kill (standalone layer 1 Y scroll write 0x8000, or
+        # 0x0680 flipped; ROM 0x188/0x192). Persistent status
+        # bit 19, Off by default so the original effect stays;
+        # On replaces that write with the remembered scroll
+        # shadow in the HDL (zerowing_flash) without rebooting.
+        # Right after Turbo Shot, like Truxton's Start
+        # Stage/Loop.
         {"name": "Disable Red Flash", "id": 19, "type": "check",
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~(1 << 19)) & 0xFFFFFFFF), "defaultval": 0,

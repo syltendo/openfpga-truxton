@@ -1,11 +1,16 @@
-// Unit test for zerowing_flash: with the setting on, Zero Wing
-// layer 1 Y-scroll writes gain bit 15 (the starfield half; the
-// 0x0680 restore write is the red frame, hardware 2026-12-25);
-// everything else passes through unchanged.
+// Unit test for zerowing_flash: the vblank routine copies the
+// scroll shadows with long writes (layer 1 X then Y, shadow
+// 0xf880 normal / 0x7f00 flipped), then on a kill writes the
+// standalone flash value 0x8000 (0x0680 flipped) to layer 1 Y.
+// With Disable Red Flash on, that standalone write is replaced
+// by the remembered shadow; everything else passes through.
 // Run: iverilog -o /tmp/tb_flash sim/tb_zerowing_flash.v \
 //        hdl/zerowing_flash.v && vvp /tmp/tb_flash
 `timescale 1ns/1ps
 module tb_zerowing_flash;
+    reg        clk = 0;
+    reg        reset = 1;
+    reg        wr_en = 0;
     reg        disable_flash = 0;
     reg  [3:0] pcb = 0;
     reg  [1:0] layer = 1;
@@ -13,57 +18,98 @@ module tb_zerowing_flash;
     reg  [15:0] scroll_value = 0;
     wire [15:0] filtered;
     integer errors = 0;
-    integer v;
 
-    zerowing_flash dut(.disable_flash(disable_flash), .pcb(pcb),
+    zerowing_flash dut(.clk(clk), .reset(reset), .wr_en(wr_en),
+                       .disable_flash(disable_flash), .pcb(pcb),
                        .layer(layer), .is_y(is_y),
                        .scroll_value(scroll_value),
                        .filtered(filtered));
 
-    task check(input [15:0] expected, input [255:0] what);
+    always #5 clk = ~clk;
+
+    // One scroll-block write: check the filtered value during
+    // the write, then clock the strobe through.
+    task write_check(input [1:0] lay, input y, input [15:0] val,
+                     input [15:0] expected, input [255:0] what);
         begin
+            @(negedge clk);
+            layer = lay; is_y = y; scroll_value = val; wr_en = 1;
             #1;
             if( filtered !== expected ) begin
                 errors = errors + 1;
                 $display("FAIL %0s: filtered=%h expected %h",
                          what, filtered, expected);
             end
+            @(posedge clk);
+            @(negedge clk);
+            wr_en = 0;
         end
     endtask
 
     initial begin
-        // Setting off (default): original flash write untouched.
-        disable_flash = 0; pcb = 0; layer = 1; is_y = 1;
-        scroll_value = 16'h8000; check(16'h8000, "off flash");
-        scroll_value = 16'h86a5; check(16'h86a5, "off flash+base");
-        scroll_value = 16'h06a5; check(16'h06a5, "off normal");
+        @(posedge clk); @(negedge clk); reset = 0;
 
-        // Setting on: the red restore write 0x0680 lands as the
-        // normal shadow value 0x8680; the kill write 0x8000 and
-        // the normal shadow (bit 15 already set) are unchanged.
+        // No shadow latched yet: flash write passes through
+        // even with the setting on.
         disable_flash = 1;
-        scroll_value = 16'h0680; check(16'h8680, "on restore");
-        scroll_value = 16'h8000; check(16'h8000, "on kill");
-        scroll_value = 16'h8680; check(16'h8680, "on shadow");
-        scroll_value = 16'h0000; check(16'h8000, "on zero");
-        scroll_value = 16'h7fff; check(16'hffff, "on max low");
-        for( v = 0; v < 65536; v = v + 257 ) begin
-            scroll_value = v[15:0];
-            check({1'b1, v[14:0]}, "on sweep");
-        end
+        write_check(1, 1, 16'h8000, 16'h8000, "no shadow yet");
 
-        // Only layer 1 Y on Zero Wing is filtered.
-        scroll_value = 16'h8000;
-        layer = 0; check(16'h8000, "layer 0 Y");
-        layer = 2; check(16'h8000, "layer 2 Y");
-        layer = 3; check(16'h8000, "layer 3 Y");
-        layer = 1; is_y = 0; check(16'h8000, "layer 1 X");
-        is_y = 1;
-        pcb = 2; check(16'h8000, "Out Zone layer 1 Y");
-        pcb = 3; check(16'h8000, "Hellfire layer 1 Y");
-        pcb = 4; check(16'h8000, "Truxton layer 1 Y");
-        pcb = 5; check(16'h8000, "Fire Shark layer 1 Y");
-        pcb = 0; check(16'h8000, "Zero Wing again");
+        // Vblank shadow copy, normal orientation: layer 0..3
+        // long writes; layer 1 Y shadow is 0xf880.
+        write_check(0, 0, 16'h4180, 16'h4180, "L0 X");
+        write_check(0, 1, 16'hf880, 16'hf880, "L0 Y");
+        write_check(1, 0, 16'h1240, 16'h1240, "L1 X");
+        write_check(1, 1, 16'hf880, 16'hf880, "L1 Y shadow");
+        write_check(2, 0, 16'h4380, 16'h4380, "L2 X");
+        write_check(2, 1, 16'hf880, 16'hf880, "L2 Y");
+        write_check(3, 0, 16'he380, 16'he380, "L3 X");
+        write_check(3, 1, 16'hf880, 16'hf880, "L3 Y");
+
+        // Kill flash, setting on: replaced by the shadow.
+        write_check(1, 1, 16'h8000, 16'hf880, "flash on");
+        // Repeated strobe of the same flash write: still shadow.
+        write_check(1, 1, 16'h8000, 16'hf880, "flash on again");
+
+        // Setting off: original flash write untouched, and the
+        // shadow keeps tracking for a later toggle.
+        disable_flash = 0;
+        write_check(1, 1, 16'h8000, 16'h8000, "flash off");
+        write_check(1, 0, 16'h1200, 16'h1200, "L1 X off");
+        write_check(1, 1, 16'hf880, 16'hf880, "L1 Y shadow off");
+        disable_flash = 1;
+        write_check(1, 1, 16'h8000, 16'hf880, "flash toggled on");
+
+        // Flip-screen orientation: shadow 0x7f00, flash 0x0680.
+        write_check(1, 0, 16'he8c0, 16'he8c0, "flip L1 X");
+        write_check(1, 1, 16'h7f00, 16'h7f00, "flip L1 Y shadow");
+        write_check(2, 0, 16'h1300, 16'h1300, "flip L2 X");
+        write_check(2, 1, 16'h7f00, 16'h7f00, "flip L2 Y");
+        write_check(1, 1, 16'h0680, 16'h7f00, "flip flash on");
+        disable_flash = 0;
+        write_check(1, 1, 16'h0680, 16'h0680, "flip flash off");
+        disable_flash = 1;
+
+        // A shadow copy that legitimately equals a flash
+        // constant passes through and becomes the new shadow.
+        write_check(1, 0, 16'h1240, 16'h1240, "L1 X const");
+        write_check(1, 1, 16'h8000, 16'h8000, "shadow = 8000");
+        write_check(1, 1, 16'h8000, 16'h8000, "flash = shadow");
+
+        // Other layers / X / games are never substituted.
+        write_check(1, 0, 16'h1240, 16'h1240, "L1 X again");
+        write_check(1, 1, 16'hf880, 16'hf880, "L1 Y shadow again");
+        write_check(0, 1, 16'h8000, 16'h8000, "L0 Y flash val");
+        write_check(2, 1, 16'h8000, 16'h8000, "L2 Y flash val");
+        write_check(3, 1, 16'h0680, 16'h0680, "L3 Y flash val");
+        write_check(1, 0, 16'h8000, 16'h8000, "L1 X flash val");
+        pcb = 2;
+        write_check(1, 1, 16'h8000, 16'h8000, "Out Zone flash val");
+        pcb = 4;
+        write_check(1, 1, 16'h8000, 16'h8000, "Truxton flash val");
+        pcb = 0;
+
+        // Non-flash standalone Y writes pass through.
+        write_check(1, 1, 16'h1234, 16'h1234, "standalone other");
 
         if( errors == 0 ) $display("PASS tb_zerowing_flash");
         else $display("FAIL tb_zerowing_flash: %0d errors", errors);
