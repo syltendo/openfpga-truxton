@@ -30,6 +30,9 @@ while the Pocket menu is open, and a persistent **Turbo Shot**
 setting (Off by default, after Difficulty) pulses a held Shot one
 frame in five (~11.5 Hz); the second button (Bomb, or Shot
 Direction in Hellfire, Shield in Zero Wing) is never pulsed.
+Truxton also has non-persistent **Start Stage** (1–5) and
+**Start Loop** (1–3) settings after Turbo Shot, simulation-proven
+2026-12-25 (Stage 3 / Loop 2), hardware test pending.
 Hellfire and Zero Wing are horizontal: Shot on B, Shot Direction
 (Hellfire) or Shield (Zero Wing) on A, no Rotate screen setting.
 No ROMs are included and there is no release yet.
