@@ -1528,13 +1528,19 @@ dual_port_ram #(.LEN(1024), .DATA_WIDTH(8)) sprite_palram_h (
 //    natural area increment then triggers stage music, rank and
 //    scroll setup exactly as in a played-through game. Stage 1
 //    keeps the original 0.
-//  - New game (start pressed, ROM 0x0f5a) sets state 0x081cfe=5
-//    then clr.l 0x081d1a, clearing checkpoint+area. That zero
-//    word write to 0x081d1c, armed by the state write, is the
-//    substitution point. Attract demo writes a nonzero demo area
-//    (38/16/25) and never arms, so attract stays original;
-//    continue restores the saved area and never clears it, so
-//    continue is untouched.
+//  - New game (start pressed, ROM 0x0f5a) sets state 0x081cfe=5,
+//    swaps the two player structs twice in the score init
+//    (0x7cc -> 0x2828, writing area 0 each time), waits out the
+//    intro, then clr.l 0x081d1a, clearing checkpoint+area.
+//    Simulation (2026-12-25) showed the first zero area write is
+//    only the struct swap, ~80 frames before the real clear, so
+//    the arm stays up through every zero area write and only a
+//    nonzero area write (checkpoint init / area increment, demo
+//    area 38/16/25, continue restore) or leaving state 5 disarms
+//    it. The last substitution is the real clear; attract demo
+//    init then overwrites area/checkpoint/loop/rank with its own
+//    values, so attract stays original, and continue (inside
+//    state 5, arm already down) is untouched.
 //  - The loop word is not cleared by the new-game handler (only
 //    by the title struct clear), so loop and, for Loop 2+, the
 //    capped rank a played-through game would carry are written
@@ -1565,10 +1571,13 @@ always @(posedge clk_sys) begin
             stage_arm <= 1'b0;   // demo/checkpoint area write
         else if (clk_10M && ram_word_wr &&
                  cpu_a[23:1] == 23'h040e8e && cpu_dout == 16'd0 &&
-                 stage_arm) begin
-            stage_arm  <= 1'b0;
+                 stage_arm)
+            // Stay armed: struct-swap zero writes precede the
+            // real clear (see above); re-trigger the port-B
+            // loop/rank writes on each substitution so the last
+            // one wins.
             stage_bseq <= 3'd1;
-        end else if (stage_bseq != 3'd0)
+        else if (stage_bseq != 3'd0)
             stage_bseq <= (stage_bseq == 3'd4) ? 3'd0 :
                           stage_bseq + 3'd1;
     end
