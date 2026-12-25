@@ -593,9 +593,11 @@ def fireshark_preset(variant="main"):
     # Sounds, display group lower, service entry last. The
     # unused DSWA bit 0 is covered by the Service Mode variable's
     # mask so it cannot leak 1; no grey Default entry.
-    # Alternatives (Syl, 2026-12-24, curated five): Same! Same!
-    # Same! 2P/1P, Fire Shark Korea easier/harder, Jiao! Jiao!
-    # Jiao! China. Same board/layout/MOD; only the TJUMP byte
+    # Alternatives (Syl, 2026-12-24, curated four since the
+    # Jiao! Jiao! Jiao! China set was dropped 2026-12-25 as a
+    # coinage-only duplicate of Same! 2P): Same! Same! Same!
+    # 2P/1P, Fire Shark Korea easier/harder. Same
+    # board/layout/MOD; only the TJUMP byte
     # (and, on the 1P set, Cabinet and the absent coin DIPs)
     # differs, per MAME's toaplan1 definitions.
     variables = []
@@ -643,14 +645,8 @@ def fireshark_preset(variant="main"):
             dip("Cabinet", 8, 0xFF00F1,
                 [("Cocktail", 0), ("Upright", 1)], 1),
         ]
-    else:  # coinage: Jiao! Jiao! Jiao! (China)
-        # TJUMP bit 16 selects the coinage table (MAME "Coinage
-        # Style", Same default); mask covers the TJUMP byte.
-        region_vars = [
-            dip("Coinage Style", 11, 0xFF0000,
-                [("Same! Same! Same!", 0x00000),
-                 ("Fire Shark", 0x10000)], 0),
-        ]
+    else:
+        raise ValueError(f"unknown fireshark variant {variant!r}")
     variables += [
         # Uniform difficulty labels (Syl, 2026-12-25): plain
         # words only, no DIP-sheet rank letters.
@@ -706,8 +702,6 @@ def fireshark_preset(variant="main"):
         "territory": (["Coin A", "Coin B"] + base +
                       ["Territory Notice"] + tail, 0x000000),
         "cabinet": (base + ["Cabinet"] + tail, 0x000001),
-        "coinage": (["Coin A", "Coin B"] + base +
-                    ["Coinage Style"] + tail, 0x000000),
     }
     order, composed = orders[variant]
     validate_interact_preset(preset, order, composed)
@@ -1091,7 +1085,7 @@ MRA_FIRESHARK = """<misterromdescription>
 
 def fireshark_mra(name, setname, region, players, variant,
                   main1, main2, pad):
-    """Alternative Fire Shark set MRA (Syl's curated five).
+    """Alternative Fire Shark set MRA (Syl's curated four).
 
     Same layout as MRA_FIRESHARK; only the program parts, the
     pad after the first interleave (Korea program parts are 64K
@@ -1108,10 +1102,6 @@ def fireshark_mra(name, setname, region, players, variant,
         "cabinet": (
             "01,00,00,00,00,00,00,00",
             '<dip name="Cabinet" bits="0" ids="Cocktail,Upright"/>'),
-        "coinage": (
-            "00,00,00,00,00,00,00,00",
-            '<dip name="Coinage Style" bits="16" '
-            'ids="Same,Fire Shark"/>'),
     }
     default, extra = switches[variant]
     coin_dips = "" if variant == "cabinet" else """
@@ -1210,11 +1200,6 @@ MRA_FIRESHARKDH = fireshark_mra(
     "territory",
     [("o17_09dyh.8j", "7b4c14dd"), ("o17_10dyh.8l", "a3f159f9")],
     _FS_MAIN2, "0x20000")
-MRA_SAMESAMECN = fireshark_mra(
-    "Jiao! Jiao! Jiao! (China, 2P set)", "samesamecn", "China", 2,
-    "coinage",
-    [("o17-09-h2.8j", "fc8c2420"), ("o17-10-h2.8l", "cc0ffbeb")],
-    _FS_MAIN2, "0x30000")
 
 VIDEO = {
     "video": {
@@ -1317,7 +1302,7 @@ def main():
             "platform_ids": [PLATFORM], "shortname": "Toaplan V1",
             "description": "Toaplan V1 arcade games (Truxton / "
                            "Tatsujin, Out Zone, Hellfire, Fire "
-                           "Shark, Zero Wing, with Zero Wing (1P), Same! Same! Same!, Korea and China "
+                           "Shark, Zero Wing, with Zero Wing (1P), Same! Same! Same! and Korea "
                            "alternatives) for the "
                            "Analogue "
                            "Pocket, a Pocket port of Erin Olafson's "
@@ -1396,7 +1381,7 @@ def main():
          MRA_ZEROWING1,
          lambda: zerowing_preset("1p"), INPUT_ZEROWING,
          "_alternatives/"),
-        # Fire Shark alternatives (Syl's curated five,
+        # Fire Shark alternatives (Syl's curated four,
         # 2026-12-24): same MOD 0x8055, mirrored presets under
         # _alternatives/ like Salamander's version J.
         ("Same! Same! Same! (2P)", "samesame2.rom", "0x8055",
@@ -1414,10 +1399,6 @@ def main():
         ("Fire Shark (Korea, harder)", "fireshrkdh.rom", "0x8055",
          MRA_FIRESHARKDH,
          lambda: fireshark_preset("territory"), INPUT,
-         "_alternatives/"),
-        ("Jiao! Jiao! Jiao! (China)", "samesamecn.rom", "0x8055",
-         MRA_SAMESAMECN,
-         lambda: fireshark_preset("coinage"), INPUT,
          "_alternatives/"),
     ]
     platform_json = {"platform": {"category": "Arcade Multi",
@@ -1438,7 +1419,7 @@ def main():
         "(0x208000) each,\n"
         "fireshrk.rom 2,654,208 bytes (0x288000), and the Fire\n"
         "Shark alternatives samesame2.rom, samesame.rom,\n"
-        "fireshrkd.rom, fireshrkdh.rom, samesamecn.rom,\n"
+        "fireshrkd.rom, fireshrkdh.rom,\n"
         "2,654,208 bytes each.\n"
         "No ROM is included in this package.\n")
     license_text = (
