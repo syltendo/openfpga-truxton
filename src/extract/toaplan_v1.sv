@@ -1800,8 +1800,15 @@ always @ (posedge clk_sys) begin
         // if palette index is zero then it's from layer 3 and is transparent render as blank (black).
         rgb <= { dac[tile_palette_dout[4:0]], dac[tile_palette_dout[9:5]], dac[tile_palette_dout[14:10]] };
 
-        // if not transparent and sprite is higher priority
-        if ( sprite_fb_out[3:0] > 0 && (sprite_fb_out[13:10] > tile_fb_out[13:10]) ) begin
+        // if not transparent and sprite is higher priority.
+        // Rally Bike (SCU) wins ties: upstream rallybike and the
+        // consolidated Toaplan1 both use >= there, strict > on the
+        // FCU boards. With > here, equal-priority tiles covered
+        // Rally sprites -- wrong colours wherever they overlap
+        // (Syl, hardware 2026-12-25).
+        if ( sprite_fb_out[3:0] > 0 &&
+             ( is_rally ? (sprite_fb_out[13:10] >= tile_fb_out[13:10])
+                        : (sprite_fb_out[13:10] >  tile_fb_out[13:10]) ) ) begin
             // draw sprite
             rgb <= { dac[sprite_palette_dout[4:0]], dac[sprite_palette_dout[9:5]], dac[sprite_palette_dout[14:10]] };
         end
