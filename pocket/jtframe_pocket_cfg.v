@@ -66,7 +66,10 @@ always @(posedge clk_rom) begin
         if( wr ) begin
             case (addr[31:24])
                 MMR_MOD: begin
-                    core_mod <= {dout[17:16],9'd0,dout[6:0]};
+                    // Local Toaplan V1 change: pass MOD bit 7 too,
+                    // so the game id can widen to bits 7:4
+                    // (Demon's World is id 8; ids 0-7 unchanged).
+                    core_mod <= {dout[17:16],8'd0,dout[7:0]};
                     game_vol <= dout[15:8];
                 end
     `ifndef JTFRAME_FORCED_DIPSW

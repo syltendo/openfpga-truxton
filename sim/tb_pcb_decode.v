@@ -1,7 +1,7 @@
-// tb_pcb_decode -- unit check: MOD bits 6:4 select the PCB id
+// tb_pcb_decode -- unit check: MOD bits 7:4 select the PCB id
 // (0 Zero Wing, 1 Out Zone conv, 2 Out Zone, 3 Hellfire, 4 Truxton,
-// 5 Fire Shark),
-// and the vertical/xor bits 0/2 do not disturb it.
+// 5 Fire Shark, 6 Vimana reserved, 7 Rally Bike reserved,
+// 8 Demon's World), and the vertical/xor bits 0/2 do not disturb it.
 `timescale 1ns/1ps
 module tb_pcb_decode;
 reg  [17:0] core_mod;
@@ -34,9 +34,9 @@ truxton_adapter dut(
 );
 
 integer errors;
-task check(input [6:0] mod_low, input [3:0] want);
+task check(input [7:0] mod_low, input [3:0] want);
     begin
-        core_mod = {11'd0, mod_low};
+        core_mod = {10'd0, mod_low};
         #1;
         if (pcb !== want) begin
             errors = errors + 1;
@@ -47,13 +47,17 @@ endtask
 
 initial begin
     errors = 0;
-    check(7'h45, 4'd4);  // Truxton instance MOD low byte
-    check(7'h25, 4'd2);  // Out Zone instance MOD low byte
-    check(7'h05, 4'd0);  // Zero Wing shape (horizontal later)
-    check(7'h15, 4'd1);  // Out Zone conversion
-    check(7'h35, 4'd3);  // Hellfire shape
-    check(7'h55, 4'd5);  // Fire Shark instance MOD low byte
-    check(7'h40, 4'd4);  // pcb bits alone, no vertical/xor
+    check(8'h45, 4'd4);  // Truxton instance MOD low byte
+    check(8'h25, 4'd2);  // Out Zone instance MOD low byte
+    check(8'h05, 4'd0);  // Zero Wing shape (horizontal later)
+    check(8'h15, 4'd1);  // Out Zone conversion
+    check(8'h30, 4'd3);  // Hellfire instance MOD low byte
+    check(8'h55, 4'd5);  // Fire Shark instance MOD low byte
+    check(8'h65, 4'd6);  // Vimana reserved id, vertical shape
+    check(8'h70, 4'd7);  // Rally Bike reserved id, horizontal shape
+    check(8'h80, 4'd8);  // Demon's World instance MOD low byte
+    check(8'h85, 4'd8);  // vertical/xor bits do not disturb id 8
+    check(8'h40, 4'd4);  // pcb bits alone, no vertical/xor
     if (errors == 0) $display("PASS tb_pcb_decode");
     else             $display("FAIL tb_pcb_decode %0d errors", errors);
     $finish;

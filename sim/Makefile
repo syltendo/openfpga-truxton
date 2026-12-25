@@ -60,14 +60,16 @@ EXTR_SRCS := $(REPO)/src/extract/opl2_pkg.sv $(SHARED) $(BENCH) \
 	$(REPO)/hdl/truxton_autostart.v \
 	$(REPO)/src/extract/toaplan_v1.sv \
 	$(REPO)/hdl/truxton_turbo.v \
+	$(REPO)/src/shared/demonwld_dsp.sv \
+	$(REPO)/src/shared/ika32010/IKA32010.sv \
 	$(SIM)/truxton_test_top.sv \
 	$(SIM)/ioctl_pump.v \
 	$(SIM)/pll_behavioral.v
 
 VFLAGS := --cc --exe --top-module tb_parity \
-	-Wno-fatal -Wno-PROCASSWIRE -Wno-BLKANDNBLK -O3 -CFLAGS "-O2" --x-initial 0 -I$(SIM)
+	-Wno-fatal -Wno-PROCASSWIRE -Wno-BLKANDNBLK -O3 -CFLAGS "-O2" --x-initial 0 -I$(SIM) -I$(REPO)/src/shared/ika32010
 
-.PHONY: orig extr run-orig run-extr compare clean
+.PHONY: orig extr demons run-orig run-extr run-demons compare clean
 orig: obj-orig/truxton_orig
 extr: obj-extr/truxton_extr
 
@@ -87,6 +89,13 @@ obj-extr/truxton_extr: $(EXTR_SRCS) $(SIM)/main.cpp
 		$(EXTR_SRCS) $(SIM)/main.cpp
 	$(MAKE) -C obj-extr -f Vtb_parity.mk -j2
 
+demons: obj-demons/truxton_demons
+
+obj-demons/truxton_demons: $(EXTR_SRCS) $(SIM)/main.cpp
+	$(VERILATOR) $(VFLAGS) -DDEMONSWORLD --Mdir obj-demons -o truxton_demons \
+		$(EXTR_SRCS) $(SIM)/main.cpp
+	$(MAKE) -C obj-demons -f Vtb_parity.mk -j2
+
 run-orig/obj.stamp run-extr/obj.stamp:
 	@true
 
@@ -102,8 +111,14 @@ run-extr: obj-extr/truxton_extr
 	python3 -c "open('run-extr/truxton.hex','w').write('\n'.join(f'{b:02x}' for b in open('$(WORK)/truxton.rom','rb').read()))"
 	cd run-extr && ../obj-extr/truxton_extr $(TRACES)/extr_bus.bin $(TRACES)/extr_vid.bin $(TRACES)/extr_frm.bin $(TRACES)/extr_aud.bin
 
+run-demons: obj-demons/truxton_demons
+	mkdir -p run-demons
+	cp $(REPO)/src/shared/fx68k/microrom.mem $(REPO)/src/shared/fx68k/nanorom.mem run-demons/
+	python3 -c "open('run-demons/demonwld.hex','w').write('\\n'.join(f'{b:02x}' for b in open('$(HOME)/workspace/truxton-pocket/demonwld-build/demonwld.rom','rb').read()))"
+	cd run-demons && ../obj-demons/truxton_demons demons_bus.bin demons_vid.bin demons_frm.bin demons_aud.bin
+
 compare:
 	python3 $(SIM)/compare.py $(TRACES)
 
 clean:
-	rm -rf obj-orig obj-extr run-orig run-extr $(NET)
+	rm -rf obj-orig obj-extr obj-demons run-orig run-extr run-demons $(NET)

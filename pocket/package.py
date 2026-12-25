@@ -11,12 +11,13 @@ BRIDGE not responding" on hardware (2026-12-24). The icon is
 Syl's signature icon.bin, shared by his other cores. One core,
 several games (Syl, 2026-12-24: core renamed Toaplan V1, platform
 toaplan1, folder syltendo.Toaplan V1): each instance JSON carries
-its game id in MOD bits 6:4 (see truxton_adapter.v). Assembled
-ROMs (truxton.rom 2,113,536 bytes, outzone.rom, hellfire.rom
-zerowing.rom and zerowing1.rom 2,129,920 bytes each,
-fireshrk.rom 2,654,208
-bytes, built from
-the user's own zips with the bundled MRAs) belong in
+its game id in MOD bits 7:4 (see truxton_adapter.v; Demon's
+World is id 8, MOD 0x8080). Assembled ROMs (truxton.rom
+2,113,536 bytes, outzone.rom, hellfire.rom, zerowing.rom and
+zerowing1.rom 2,129,920 bytes each, fireshrk.rom and its
+alternatives 2,654,208 bytes each, demonwld*.rom 2,134,016
+bytes each including the TMS32010 DSP ROM, built from the
+user's own zips with the bundled MRAs) belong in
 Assets/toaplan1/common/ on the card;
 never shipped in this zip.
 """
@@ -629,6 +630,82 @@ def zerowing_preset(variant="main"):
              "Service Mode"],
             0x000000,  # DSWA=00 DSWB=00 TJUMP=00 (USA)
             rotate_default=None)
+    return preset
+
+
+def demonsworld_preset(variant="set12"):
+    # Demon's World / Horror Story (TP-016, pcb 8) is horizontal:
+    # MOD 0x8080, no Rotate screen entry, Flip Screen default OFF.
+    # DIP values/defaults follow MAME. Coinage is conditional in
+    # the program (territory/jumper tables); the Pocket list cannot
+    # express that, so labels follow the default territory table
+    # for each set group and the limitation is documented here.
+    # Sets 1-2 default Territory Toaplan (TJUMP=01) with the
+    # Europe Coins JP2 jumper forced off by the Territory mask;
+    # sets 3-5 default World/Taito Japan (TJUMP=02).
+    if variant == "set12":
+        coin_a = [("1 Coin/1 Credit", 0x00),
+                  ("1 Coin/2 Credits", 0x10),
+                  ("2 Coins/1 Credit", 0x20),
+                  ("2 Coins/3 Credits", 0x30)]
+        coin_b = [("1 Coin/1 Credit", 0x00),
+                  ("1 Coin/2 Credits", 0x40),
+                  ("2 Coins/1 Credit", 0x80),
+                  ("2 Coins/3 Credits", 0xC0)]
+        territory = dip("Territory", 11, 0xFF0000,
+                        [("Toaplan", 0x010000),
+                         ("Japan/Taito Corp", 0x000000)], 0)
+        composed = 0x010000
+    else:
+        coin_a = [("1 Coin/1 Credit", 0x00),
+                  ("2 Coins/1 Credit", 0x10),
+                  ("3 Coins/1 Credit", 0x20),
+                  ("4 Coins/1 Credit", 0x30)]
+        coin_b = [("1 Coin/2 Credits", 0x00),
+                  ("1 Coin/3 Credits", 0x40),
+                  ("1 Coin/4 Credits", 0x80),
+                  ("1 Coin/6 Credits", 0xC0)]
+        territory = dip("Territory", 11, 0xFF0000,
+                        [("World/Taito Japan", 0x020000),
+                         ("US/Toaplan", 0x030000),
+                         ("US/Taito America", 0x010000),
+                         ("Japan/Taito Corp", 0x000000)], 0)
+        composed = 0x020000
+    variables = [
+        dip("Coin A", 1, 0x30, coin_a, 0),
+        dip("Coin B", 2, 0xC0, coin_b, 0),
+        dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
+        # Turbo Shot is kept for menu consistency even though the
+        # game has a native Rapid Shot button; it pulses Shot only.
+        {"name": "Turbo Shot", "id": 13, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfb000000",
+         "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
+         "value": 1 << 13, "value_off": 0},
+        dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
+                                 ("2", 0x2000), ("1", 0x3000)], 0),
+        dip("Bonus Life", 4, 0xC00,
+            [("30K, every 100K", 0x000), ("50K and 100K", 0x400),
+             ("100K Only", 0x800), ("None", 0xC00)], 0),
+        check("Invincibility", 6, 14, 1 << 14, False),
+        check("Demo Sounds", 7, 3, 0, True),
+        territory,
+        check("Flip Screen", 9, 1, 2, False),
+        # Service Mode mask also covers unused DSWA bit 0 and
+        # DSWB bit 15, forced 0 in both states; no grey Default.
+        {"name": "Service Mode", "id": 10, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfa000000",
+         "mask": hex((~(0x8005)) & 0xFFFFFFFF), "defaultval": 0,
+         "value": 4, "value_off": 0},
+    ]
+    preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
+                           "messages": None}}
+    validate_interact_preset(
+        preset,
+        ["Coin A", "Coin B", "Difficulty", "Turbo Shot", "Lives",
+         "Bonus Life", "Invincibility", "Demo Sounds", "Territory",
+         "Flip Screen", "Service Mode"],
+        composed,
+        rotate_default=None)
     return preset
 
 
@@ -1261,6 +1338,124 @@ MRA_FIRESHARKDH = fireshark_mra(
     [("o17_09dyh.8j", "7b4c14dd"), ("o17_10dyh.8l", "a3f159f9")],
     _FS_MAIN2, "0x20000")
 
+# Demon's World MRAs are unpatched: unlike va7deo's released
+# MiSTer MRAs (which patch out the TMS32010 protection checks),
+# these append the DSP ROM at 0x208000 and let the real DSP run.
+# Part names follow Syl's demonwld.zip / current MAME naming.
+def demonsworld_mra(name, setname, year, region, variant,
+                    main_parts, audio_part):
+    if variant == "set12":
+        switches = """    <switches default="00,00,01,00,00,00,00,00">
+        <dip name="Flip Screen" bits="1" ids="Off,On"/>
+        <dip name="Service Mode" bits="2" ids="Off,On"/>
+        <dip name="Demo Sounds" bits="3" ids="On,Off"/>
+        <dip name="Coin A" bits="4,5" ids="1/1,1/2,2/1,2/3"/>
+        <dip name="Coin B" bits="6,7" ids="1/1,1/2,2/1,2/3"/>
+        <dip name="Difficulty" bits="8,9" ids="Normal (default),Easy,Hard,Very Hard"/>
+        <dip name="Bonus Life" bits="10,11" ids="30K every 100K,50K and 100K,100K Only,None"/>
+        <dip name="Lives" bits="12,13" ids="3,5,2,1"/>
+        <dip name="Invincibility" bits="14" ids="Off,On"/>
+        <dip name="Territory" bits="16" ids="Japan/Taito Corp,Toaplan"/>
+    </switches>"""
+    else:
+        switches = """    <switches default="00,00,02,00,00,00,00,00">
+        <dip name="Flip Screen" bits="1" ids="Off,On"/>
+        <dip name="Service Mode" bits="2" ids="Off,On"/>
+        <dip name="Demo Sounds" bits="3" ids="On,Off"/>
+        <dip name="Coin A" bits="4,5" ids="1/1,2/1,3/1,4/1"/>
+        <dip name="Coin B" bits="6,7" ids="1/2,1/3,1/4,1/6"/>
+        <dip name="Difficulty" bits="8,9" ids="Normal (default),Easy,Hard,Very Hard"/>
+        <dip name="Bonus Life" bits="10,11" ids="30K every 100K,50K and 100K,100K Only,None"/>
+        <dip name="Lives" bits="12,13" ids="3,5,2,1"/>
+        <dip name="Invincibility" bits="14" ids="Off,On"/>
+        <dip name="Territory" bits="16,17" ids="Japan/Taito Corp,US/Taito America,World/Taito Japan,US/Toaplan"/>
+    </switches>"""
+    return f"""<misterromdescription>
+    <name>{name}</name>
+    <setname>{setname}</setname>
+    <rbf>toaplan1</rbf>
+    <mameversion>0254</mameversion>
+    <year>{year}</year>
+    <manufacturer>Toaplan / Taito Corporation</manufacturer>
+    <players>2</players>
+    <joystick>8-way</joystick>
+    <rotation>Horizontal</rotation>
+    <region>{region}</region>
+
+{switches}
+
+    <buttons names="Shot,Jump,Rapid Shot,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
+
+    <rom index="1">
+        <part>08</part>
+    </rom>
+
+    <rom index="0" zip="demonwld.zip" md5="None">
+        <!-- maincpu - starts at 0x0, unpatched -->
+        <interleave output="16">
+            <part name="{main_parts[0][0]}" crc="{main_parts[0][1]}" map="01"/>
+            <part name="{main_parts[1][0]}" crc="{main_parts[1][1]}" map="10"/>
+        </interleave>
+        <part repeat="0x40000"> FF</part>
+
+        <!-- gfx1 - starts at 0x80000 -->
+        <interleave output="32">
+            <part name="rom05" crc="6506c982" map="0001"/>
+            <part name="rom07" crc="a3a0d993" map="0010"/>
+            <part name="rom06" crc="4fc5e5f3" map="0100"/>
+            <part name="rom08" crc="eb53ab09" map="1000"/>
+        </interleave>
+        <part repeat="0x80000"> FF</part>
+
+        <!-- gfx2 - starts at 0x180000 -->
+        <interleave output="32">
+            <part name="rom01" crc="1b3724e9" map="0001"/>
+            <part name="rom02" crc="7b20a44d" map="0010"/>
+            <part name="rom03" crc="2cacdcd0" map="0100"/>
+            <part name="rom04" crc="76fd3201" map="1000"/>
+        </interleave>
+
+        <!-- audiocpu - starts at 0x200000 -->
+        <part name="{audio_part[0]}" crc="{audio_part[1]}"/>
+
+        <!-- TMS32010 DSP - starts at 0x208000 -->
+        <interleave output="16">
+            <part name="dsp_21.bin" crc="2d135376" map="01"/>
+            <part name="dsp_22.bin" crc="79389a71" map="10"/>
+        </interleave>
+
+        <!-- Total 0x209000 bytes -->
+    </rom>
+</misterromdescription>
+"""
+
+
+MRA_DEMONSWORLD = demonsworld_mra(
+    "Demon's World (Set 1)", "demonwld", 1990, "World", "set12",
+    [("o16-10.v2", "ca8194f3"), ("o16-09.v2", "7baea7ba")],
+    ("rom11.v2", "dbe08c85"))
+MRA_DEMONSWORLD1 = demonsworld_mra(
+    "Demon's World (Set 2)", "demonwld1", 1990, "World", "set12",
+    [("demonwld1/o16n-10.bin", "fc38aeaa"),
+     ("demonwld1/o16n-09.bin", "74f66643")],
+    ("rom11.v2", "dbe08c85"))
+MRA_DEMONSWORLD2 = demonsworld_mra(
+    "Demon's World (Set 3)", "demonwld2", 1989, "World", "set345",
+    [("demonwld2/o16-10.rom", "036ee46c"),
+     ("demonwld2/o16-09.rom", "bed746e3")],
+    ("demonwld2/rom11", "397eca1b"))
+MRA_DEMONSWORLD3 = demonsworld_mra(
+    "Demon's World (Set 4)", "demonwld3", 1989, "World", "set345",
+    [("demonwld3/o16-10-2.bin", "84ee5218"),
+     ("demonwld3/o16-09-2.bin", "cf474cb2")],
+    ("demonwld2/rom11", "397eca1b"))
+MRA_DEMONSWORLD4 = demonsworld_mra(
+    "Demon's World (Set 5)", "demonwld4", 1989, "World", "set345",
+    [("demonwld4/o16-10.bin", "6f7468e0"),
+     ("demonwld4/o16-09.bin", "a572f5f7")],
+    ("demonwld2/rom11", "397eca1b"))
+
+
 VIDEO = {
     "video": {
         "magic": "APF_VER_1",
@@ -1329,15 +1524,35 @@ INPUT_ZEROWING = {
     }
 }
 
+# Demon's World has three action buttons: Shot on B, Jump on A,
+# Rapid Shot on X (button map 0xFFF201 in its instances). Coin and
+# Start keep ids 3/4 here so the third action button has id 2.
+INPUT_DEMONSWORLD = {
+    "input": {
+        "magic": "APF_VER_1",
+        "controllers": [{
+            "type": "default",
+            "mappings": [
+                {"id": 0, "name": "Shot", "key": "pad_btn_b"},
+                {"id": 1, "name": "Jump", "key": "pad_btn_a"},
+                {"id": 2, "name": "Rapid Shot", "key": "pad_btn_x"},
+                {"id": 3, "name": "Coin", "key": "pad_btn_select"},
+                {"id": 4, "name": "Start", "key": "pad_btn_start"},
+            ],
+        }],
+    }
+}
+
 def check_input_mappings():
     # Turbo Shot pulses joystick bit 4 only (truxton_turbo_gate,
     # sim/tb_turbo_gate.v): bit 4 is input id 0 and must stay
     # Shot on B in every game, with the second button (Bomb,
-    # Shot Direction, Shield) on id 1 / A, never pulsed
-    # (Syl, 2026-12-25).
+    # Shot Direction, Shield, Jump) on id 1 / A, never pulsed
+    # (Syl, 2026-12-25). Demon's World Rapid Shot stays on X.
     for inp, second in ((INPUT, "Bomb"),
                         (INPUT_HELLFIRE, "Shot Direction"),
-                        (INPUT_ZEROWING, "Shield")):
+                        (INPUT_ZEROWING, "Shield"),
+                        (INPUT_DEMONSWORLD, "Jump")):
         maps = inp["input"]["controllers"][0]["mappings"]
         by_id = {m["id"]: m for m in maps}
         if (by_id[0]["name"] != "Shot"
@@ -1346,6 +1561,10 @@ def check_input_mappings():
                 or by_id[1]["key"] != "pad_btn_a"):
             sys.exit(f"input mapping must keep Shot on B (id 0) "
                      f"and {second} on A (id 1): {maps}")
+    dw = {m["id"]: m for m in
+          INPUT_DEMONSWORLD["input"]["controllers"][0]["mappings"]}
+    if dw[2]["name"] != "Rapid Shot" or dw[2]["key"] != "pad_btn_x":
+        sys.exit(f"Demon's World Rapid Shot must stay on X: {dw}")
 
 def main():
     check_input_mappings()
@@ -1381,8 +1600,10 @@ def main():
             "platform_ids": [PLATFORM], "shortname": "Toaplan V1",
             "description": "Toaplan V1 arcade games (Truxton / "
                            "Tatsujin, Out Zone, Hellfire, Fire "
-                           "Shark, Zero Wing, with Zero Wing (1P), Same! Same! Same! and Korea "
-                           "alternatives) for the "
+                           "Shark, Zero Wing, Demon's World, with "
+                           "Zero Wing (1P), Same! Same! Same!, Korea "
+                           "and Demon's World set alternatives) "
+                           "for the "
                            "Analogue "
                            "Pocket, a Pocket port of Erin Olafson's "
                            "(va7deo) MiSTer core, built on Jotego's "
@@ -1415,7 +1636,7 @@ def main():
          "nonvolatile": False},
     ]}}
 
-    def instance(rom, mod):
+    def instance(rom, mod, button_map="0xFFFF01"):
         return {"instance": {
             "magic": "APF_VER_1",
             "variant_select": {"id": 0, "select": False},
@@ -1425,23 +1646,25 @@ def main():
                 # MOD: vertical screen (bit 0) + dipflip_xor
                 # (bit 2, rotation sense: without it the upright
                 # image is upside down, hardware 2026-12-24) +
-                # game id in bits 6:4 (see truxton_adapter.v),
-                # unity game volume in bits 15:8. Hellfire and
-                # Zero Wing are horizontal, so neither bit 0
-                # nor bit 2 is set: Truxton 0x8045, Out Zone
-                # 0x8025, Fire Shark 0x8055, Hellfire 0x8030,
-                # Zero Wing 0x8000 (pcb in bits 6:4).
+                # game id in bits 7:4 (see truxton_adapter.v),
+                # unity game volume in bits 15:8. Hellfire,
+                # Zero Wing and Demon's World are horizontal,
+                # so neither bit 0 nor bit 2 is set: Truxton
+                # 0x8045, Out Zone 0x8025, Fire Shark 0x8055,
+                # Hellfire 0x8030, Zero Wing 0x8000, Demon's
+                # World 0x8080 (pcb in bits 7:4).
                 {"address": "0xf9000000", "data": mod},
                 # Button map: Shot on B, second button on A
                 # (Bomb, Shot Direction in Hellfire, Shield
-                # in Zero Wing)
-                {"address": "0xfc000000", "data": "0xFFFF01"},
+                # in Zero Wing, Jump in Demon's World, which
+                # adds Rapid Shot on X via 0xFFF201).
+                {"address": "0xfc000000", "data": button_map},
             ],
         }}
 
-    # name, rom, MOD (pcb id in bits 6:4), MRA, preset builder,
+    # name, rom, MOD (pcb id in bits 7:4), MRA, preset builder,
     # Input preset (button names are per instance; the shared
-    # core input.json keeps Shot/Bomb)
+    # core input.json keeps Shot/Bomb), subdirectory, button map
     games = [
         ("Truxton - Tatsujin", "truxton.rom", "0x8045", MRA,
          truxton_preset, INPUT, ""),
@@ -1482,6 +1705,29 @@ def main():
          MRA_FIRESHARKDH,
          lambda: fireshark_preset("territory"), INPUT,
          "_alternatives/"),
+        # Demon's World (pcb 8, MOD 0x8080): Set 1 primary,
+        # Sets 2-5 alternatives. Set 6 is built in simulation
+        # research but not packaged until Syl curates it.
+        ("Demon's World", "demonwld.rom", "0x8080",
+         MRA_DEMONSWORLD,
+         lambda: demonsworld_preset("set12"), INPUT_DEMONSWORLD,
+         "", "0xFFF201"),
+        ("Demon's World (Set 2)", "demonwld1.rom", "0x8080",
+         MRA_DEMONSWORLD1,
+         lambda: demonsworld_preset("set12"), INPUT_DEMONSWORLD,
+         "_alternatives/", "0xFFF201"),
+        ("Demon's World (Set 3)", "demonwld2.rom", "0x8080",
+         MRA_DEMONSWORLD2,
+         lambda: demonsworld_preset("set345"), INPUT_DEMONSWORLD,
+         "_alternatives/", "0xFFF201"),
+        ("Demon's World (Set 4)", "demonwld3.rom", "0x8080",
+         MRA_DEMONSWORLD3,
+         lambda: demonsworld_preset("set345"), INPUT_DEMONSWORLD,
+         "_alternatives/", "0xFFF201"),
+        ("Demon's World (Set 5)", "demonwld4.rom", "0x8080",
+         MRA_DEMONSWORLD4,
+         lambda: demonsworld_preset("set345"), INPUT_DEMONSWORLD,
+         "_alternatives/", "0xFFF201"),
     ]
     platform_json = {"platform": {"category": "Arcade Multi",
                                   "name": "Toaplan V1", "year": 1988,
@@ -1502,14 +1748,19 @@ def main():
         "fireshrk.rom 2,654,208 bytes (0x288000), and the Fire\n"
         "Shark alternatives samesame2.rom, samesame.rom,\n"
         "fireshrkd.rom, fireshrkdh.rom,\n"
-        "2,654,208 bytes each.\n"
+        "2,654,208 bytes each, and Demon's World demonwld.rom,\n"
+        "demonwld1.rom, demonwld2.rom, demonwld3.rom,\n"
+        "demonwld4.rom, 2,134,016 bytes each (0x209000,\n"
+        "including the TMS32010 DSP ROM).\n"
         "No ROM is included in this package.\n")
     license_text = (
         "Toaplan V1 Pocket core -- prototype.\n\n"
         "Based on Erin Olafson's (va7deo) MiSTer Toaplan V1 core\n"
         "(zerowing), GPLv3; this project inherits the same license.\n"
-        "The OPL2 implementation is LGPLv3+, T80 is BSD-like, and the\n"
-        "Pocket framework is Jotego's jtframe (GPLv3). See the source\n"
+        "The OPL2 implementation is LGPLv3+, T80 is BSD-like, the\n"
+        "TMS32010 DSP is IKA32010 by Raki (BSD-2-Clause, license in\n"
+        "src/shared/ika32010/LICENSE), and the Pocket framework is\n"
+        "Jotego's jtframe (GPLv3). See the source\n"
         "headers in https://github.com/syltendo/openfpga-truxton\n")
 
     files = {
@@ -1526,9 +1777,11 @@ def main():
         f"Cores/{CORE}/video.json": dumps(VIDEO).encode(),
         f"Platforms/{PLATFORM}.json": dumps(platform_json).encode(),
     }
-    for name, rom, mod, mra, preset_fn, input_preset, sub in games:
+    for game in games:
+        name, rom, mod, mra, preset_fn, input_preset, sub = game[:7]
+        button_map = game[7] if len(game) > 7 else "0xFFFF01"
         files[f"Assets/{PLATFORM}/{CORE}/{sub}{name}.json"] = \
-            dumps(instance(rom, mod)).encode()
+            dumps(instance(rom, mod, button_map)).encode()
         files[f"Assets/{PLATFORM}/{CORE}/{sub}{name}.mra"] = \
             mra.encode()
         files[f"Presets/{CORE}/Input/{PLATFORM}/{CORE}/{sub}{name}.json"] = \

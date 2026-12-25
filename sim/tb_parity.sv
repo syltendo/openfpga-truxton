@@ -194,8 +194,10 @@ module tb_parity(
 
     // ---------------- bus trace ----------------
     always @(posedge CLK_50M) begin
+`ifndef DEMONSWORLD
         if (t_clk10)
             dpi_log_bus({5'b0, t_cpu_a, t_as_n, t_rw, t_dtack, t_dout, t_din});
+`endif
     end
 
     // ---------------- video trace + per-frame hash ----------------
@@ -205,7 +207,9 @@ module tb_parity(
     always @(posedge CLK_50M) begin : vidlog
         reg [63:0] h;
         if (t_clk7) begin
+`ifndef DEMONSWORLD
             dpi_log_vid({36'b0, t_rgb, t_hs, t_vs, t_hbl, t_vbl});
+`endif
             h = fhash;
             if (t_vbl && !vbl_prev_s) begin
                 dpi_log_frame(h);
@@ -228,6 +232,61 @@ module tb_parity(
     end
 `endif
 
+`ifdef DEMONSWORLD
+    // Demon's World boot check: DSP event log + 60 frames after download.
+    reg dsp_active_d = 1'b0;
+    reg done_d = 1'b0;
+    reg dsp_released = 1'b0;
+    reg dsp_ctrl_d = 1'b0;
+    reg prot_seen = 1'b0;
+    reg [31:0] cycles_after_release = 32'd0;
+    reg [31:0] cycles_after_download = 32'd0;
+    reg cpu_halt_d = 1'b0;
+    reg [31:0] dsp_port_writes = 32'd0;
+    always @(posedge CLK_50M) begin
+        if (t_done && !done_d)
+            $display("DEMONS download done t=%0t cpu_a=%h dsp_rom_loaded=%b", $time, dut.u_core.cpu_a, dut.u_core.dsp_rom_loaded);
+        done_d <= t_done;
+        if (dut.u_core.demon_dsp_ctrl_write && !dsp_ctrl_d)
+            $display("DEMONS DSP ctrl write data=%h cpu_a=%h loaded=%b", dut.u_core.cpu_dout, dut.u_core.cpu_a, dut.u_core.dsp_rom_loaded);
+        dsp_ctrl_d <= dut.u_core.demon_dsp_ctrl_write;
+        if (!prot_seen && dut.u_core.cpu_a >= 24'h001416 && dut.u_core.cpu_a <= 24'h001480) begin
+            $display("DEMONS protection subroutine cpu_a=%h", dut.u_core.cpu_a);
+            prot_seen <= 1'b1;
+        end
+        if (dut.u_core.dsp_active && !dsp_active_d)
+            $display("DEMONS DSP active t=%0t pc=%h", $time, dut.u_core.tms_rom_addr);
+        if (dut.u_core.cpu_halt_by_dsp && !cpu_halt_d)
+            $display("DEMONS 68K halt by DSP t=%0t cpu_a=%h", $time, dut.u_core.cpu_a);
+        if (!dut.u_core.cpu_halt_by_dsp && cpu_halt_d) begin
+            $display("DEMONS 68K released t=%0t cpu_a=%h dsp_port_writes=%0d", $time, dut.u_core.cpu_a, dsp_port_writes);
+            dsp_released <= 1'b1;
+        end
+        if (dsp_released)
+            cycles_after_release <= cycles_after_release + 32'd1;
+        if (t_done) begin
+            cycles_after_download <= cycles_after_download + 32'd1;
+            if (cycles_after_download != 32'd0 &&
+                cycles_after_download[24:0] == 25'd0)
+                $display("DEMONS progress after_download=%0d cpu_a=%h dsp_active=%b halt=%b released=%b frames=%0d",
+                         cycles_after_download, dut.u_core.cpu_a,
+                         dut.u_core.dsp_active, dut.u_core.cpu_halt_by_dsp,
+                         dsp_released, frames_after_dl);
+        end
+        if (dut.u_core.demon_tms_port_wr) begin
+            dsp_port_writes <= dsp_port_writes + 32'd1;
+            if (dsp_port_writes < 32'd40)
+                $display("DEMONS DSP OUT port=%0d data=%h seg=%0d addr=%h execute=%b t=%0t",
+                         dut.u_core.demon_tms_port, dut.u_core.tms_dout,
+                         dut.u_core.dsp_host_seg, dut.u_core.shared_dsp_ram_addr,
+                         dut.u_core.dsp_execute, $time);
+        end
+        dsp_active_d <= dut.u_core.dsp_active;
+        cpu_halt_d <= dut.u_core.cpu_halt_by_dsp;
+    end
+    assign STOP_REQ = t_done && ((frames_after_dl >= 180) || (dsp_released && cycles_after_release >= 32'd2000000));
+`else
     // Stop after the download plus 150 full frames (boot + >= 2 s attract).
     assign STOP_REQ = t_done && (frames_after_dl >= 150);
+`endif
 endmodule

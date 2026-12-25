@@ -141,6 +141,11 @@ localparam pcb_out_zone      = 2;
 localparam pcb_hellfire      = 3;
 localparam pcb_truxton       = 4;
 localparam pcb_fire_shark    = 5;
+localparam pcb_vimana        = 6; // reserved
+localparam pcb_rally_bike    = 7; // reserved
+localparam pcb_demons_world  = 8;
+
+wire dw8 = (pcb == pcb_demons_world);
 
 
 //<buttons names="Fire,Jump,Start,Coin,Pause" default="A,B,R,L,Start" />
@@ -251,7 +256,7 @@ wire key_p1_up = 1'b0, key_p1_left = 1'b0, key_p1_down = 1'b0, key_p1_right = 1'
 wire key_p2_up = 1'b0, key_p2_left = 1'b0, key_p2_down = 1'b0, key_p2_right = 1'b0,
      key_p2_a = 1'b0, key_p2_b = 1'b0, key_p2_c = 1'b0;
 
-reg  clk_3_5M, clk_7M, clk_10M, clk_14M;
+reg  clk_3_5M, clk_7M, clk_10M, clk_14M, clk_14M_N;
 
 // Observation outputs (Jalon 2): direct taps on the existing enable nets.
 assign pxl_cen  = clk_7M;
@@ -318,6 +323,7 @@ always @ (posedge clk_sys ) begin
         clk7_count <= clk7_count + 1;
     end
     clk_14M <= ( clk14_count == 0);
+    clk_14M_N <= ( clk14_count == 2);
     if ( clk14_count == 4 ) begin
         clk14_count <= 0;
     end else begin
@@ -396,9 +402,17 @@ reg sprite_flip;
 reg  fx68_phi1 = 0;
 wire fx68_phi2 = !fx68_phi1;
 
+// Demon's World DSP hold: withhold clk_10M pulses from fx68k only.
+// RAM port A, DTACK/cpu_din sampling, video and the Z80 keep their
+// existing enables, so the bridge can use work/sprite/palette RAM
+// while the 68000 bus cycle is frozen. cpu_halt_by_dsp changes on
+// clk_sys edges, aligned with the registered clk_10M pulse.
+reg  cpu_halt_by_dsp;
+wire cpu_clk = clk_10M & ~(dw8 & cpu_halt_by_dsp);
+
 // phases for 68k clock
 always @(posedge clk_sys) begin
-    if ( clk_10M == 1 ) begin
+    if ( cpu_clk == 1 ) begin
         fx68_phi1 <= ~fx68_phi1;
     end
 end
@@ -436,7 +450,7 @@ cc_shifter cc_reset (
 
 fx68k fx68k (
     // input
-    .clk( clk_10M ),
+    .clk( cpu_clk ),
     .enPhi1(fx68_phi1),
     .enPhi2(fx68_phi2),
     .extReset(reset),
@@ -686,6 +700,7 @@ wire sprite_ofs_cs;
 wire sprite_cs; // *** offset needs to be auto-incremented
 wire sprite_size_cs; // *** offset needs to be auto-incremented
 wire sprite_ram_cs;
+wire dsp_ctrl_cs;
 
 wire z80_p1_cs;
 wire z80_p2_cs;
@@ -746,7 +761,16 @@ always @ (posedge clk_sys ) begin
         if ( clk_10M == 1 ) begin
             int_ack <= ( cpu_as_n == 0 ) && ( cpu_fc == 3'b111 ); // cpu acknowledged the interrupt
         end
-        if ( vbl_sr == 2'b01 ) begin// rising edge
+        if ( dw8 ) begin
+            // Demon's World: IPL2 is held until software clears
+            // int_en; no IACK or vblank-end release.
+            ipl1_n <= 1;
+            if ( !int_en ) begin
+                ipl2_n <= 1;
+            end else if ( vbl_sr == 2'b01 ) begin
+                ipl2_n <= 0;
+            end
+        end else if ( vbl_sr == 2'b01 ) begin// rising edge
             ipl2_n <= ~int_en;
         end else if ( vbl_sr == 2'b10 && pcb == pcb_fire_shark ) begin// falling edge, Fire Shark level-1
             ipl1_n <= 0;
@@ -794,18 +818,24 @@ always @ (posedge clk_sys) begin
         // Fire Shark resets with interrupts enabled (vimana); MOD
         // is written before reset release, so pcb is stable here.
         int_en <= (pcb == pcb_fire_shark);
-        reset_z80_n <= 0;
+        // Demon's World resets the Z80 latch released; other boards
+        // keep the validated reset-low behaviour.
+        reset_z80_n <= dw8;
         // vimana leaves sound_latch_set unreset; clearing it is
         // strictly safer and invisible once the first command is
         // written (deliberate deviation).
         sound_latch_set <= 0;
     end else begin
-        if ( pcb != 3 && pcb != 4 ) begin
-            // if the pcb uses the 68k reset pin to drive the reset line
+        if ( pcb != 3 && pcb != 4 && !dw8 ) begin
+            // if the pcb uses the 68k reset pin to drive the reset line.
+            // Demon's World does not: its Z80 reset latch is written
+            // explicitly at 0xe00008.
             reset_z80_n <= cpu_reset_n_o;
         end
-        // write asserted and rising cpu clock
-        if (  clk_10M == 1 && cpu_rw == 0 ) begin
+        // write asserted and rising cpu clock; withheld during a
+        // Demon's DSP hold so the frozen control-register write does
+        // not repeatedly execute register writes.
+        if (  clk_10M == 1 && cpu_rw == 0 && !(dw8 && cpu_halt_by_dsp) ) begin
             if ( tile_ofs_cs ) begin
                 curr_tile_ofs <= cpu_dout;
             end
@@ -897,6 +927,292 @@ wire [15:0] sprite_3_dout;
 wire [15:0] sprite_size_dout;
 wire [15:0] sprite_size_cpu_dout;
 
+// ===============================================================
+// Demon's World TMS32010 protection DSP (pcb 8)
+// ===============================================================
+//
+// Behaviour follows the consolidated Toaplan1 board-8 bridge,
+// adapted to this core's enable-pulse architecture:
+//  - IKA32010 runs from clk_sys with a 14 MHz CLKIN enable; its
+//    internal divide-by-four gives 3.5M instructions/sec.
+//  - A 68000 write of 0 to 0xe0000a starts the DSP and holds the
+//    68000 (cpu_clk pulses withheld above) until the DSP releases
+//    it through port 3. A write of 1 inhibits the DSP.
+//  - DSP port 0 selects a host segment/address, port 1 reads or
+//    writes host memory, port 3 drives BIO and releases the hold.
+//  - Segments: 3 = 68000 work RAM, 4 = sprite RAM, 5 = palette RAM.
+//  - If no DSP ROM was downloaded (patched ROM), the DSP never
+//    activates and the 68000 is never held.
+
+reg         tms_reset;
+reg   [7:0] tms_reset_count;
+reg         dsp_rom_loaded = 1'b0;
+reg         dsp_active;
+
+always @ (posedge clk_sys) begin
+    if ( reset == 1 ) begin
+        tms_reset_count <= 0;
+        tms_reset <= 1;
+    end else if ( tms_reset_count < 50 ) begin
+        tms_reset_count <= tms_reset_count + 1;
+    end else begin
+        tms_reset <= 0;
+    end
+end
+
+wire [11:0] tms_addr;
+reg  [15:0] tms_din;
+wire [15:0] tms_dout;
+wire        tms_we_n;
+wire        tms_den_n;
+wire        tms_men_n;
+reg         tms_bio;
+reg         tms_int_n;
+wire [11:0] tms_rom_addr;
+wire [15:0] tms_rom_dout;
+
+wire        dsp_en = dw8 && dsp_rom_loaded && dsp_active && !pause_cpu;
+
+demonwld_dsp dsp
+(
+    .CLK(clk_sys),
+    .RST_N(~reset),
+    .EN(dsp_en),
+    .CE_F(clk_14M),
+    .RS_N(~tms_reset),
+    .INT_N(tms_int_n),
+    .BIO_N(tms_bio),
+    .A(tms_addr),
+    .DI(tms_din),
+    .DO(tms_dout),
+    .PC(tms_rom_addr),
+    .ROM_Q(tms_rom_dout),
+    .WE_N(tms_we_n),
+    .DEN_N(tms_den_n),
+    .MEN_N(tms_men_n)
+);
+
+reg  [2:0]  dsp_host_seg;
+reg         dsp_execute;
+reg         dsp_halt_released;
+reg  [2:0]  dsp_int_delay;
+wire [15:0] shared_dsp_ram_dout;
+reg  [15:0] shared_dsp_ram_din;
+reg  [13:0] shared_dsp_ram_addr;
+reg         shared_dsp_ram_w;
+reg         shared_dsp_sprite_w;
+reg         shared_dsp_palette_w;
+
+wire        dsp_host_main_selected    = (dsp_host_seg == 3'h3);
+wire        dsp_host_sprite_selected  = (dsp_host_seg == 3'h4);
+wire        dsp_host_palette_selected = (dsp_host_seg == 3'h5);
+wire [7:0]  shared_dsp_sprite_slot    = shared_dsp_ram_addr[9:2];
+wire [1:0]  shared_dsp_sprite_word    = shared_dsp_ram_addr[1:0];
+wire [9:0]  shared_dsp_palette_addr   = shared_dsp_ram_addr[9:0];
+wire        shared_dsp_palette_tile   = shared_dsp_ram_addr[10];
+wire [15:0] shared_dsp_sprite_dout =
+    (shared_dsp_sprite_word == 2'd0) ? sprite_0_dout :
+    (shared_dsp_sprite_word == 2'd1) ? sprite_1_dout :
+    (shared_dsp_sprite_word == 2'd2) ? sprite_2_dout :
+                                       sprite_3_dout;
+wire [15:0] shared_dsp_palette_dout =
+    shared_dsp_palette_tile ? tile_palette_cpu_dout :
+                              sprite_palette_cpu_dout;
+wire [15:0] demon_dsp_port1_din_mux =
+    dsp_host_main_selected    ? shared_dsp_ram_dout :
+    dsp_host_sprite_selected  ? shared_dsp_sprite_dout :
+    dsp_host_palette_selected ? shared_dsp_palette_dout :
+                                16'd0;
+
+wire        demon_tms_port_wr   = (tms_we_n == 1'b0);
+wire        demon_tms_port_rd   = (tms_den_n == 1'b0);
+wire [2:0]  demon_tms_port      = tms_addr[2:0];
+wire        demon_tms_port1_wr  = demon_tms_port_wr &&
+                                  (demon_tms_port == 3'h1);
+wire        demon_tms_port1_rd  = demon_tms_port_rd &&
+                                  (demon_tms_port == 3'h1);
+wire        demon_tms_port3_wr  = demon_tms_port_wr &&
+                                  (demon_tms_port == 3'h3);
+wire        dsp_host_sprite_access =
+    dw8 && ((dsp_active && dsp_host_sprite_selected &&
+             demon_tms_port1_rd) | shared_dsp_sprite_w);
+wire        dsp_host_palette_access =
+    dw8 && ((dsp_active && dsp_host_palette_selected &&
+             demon_tms_port1_rd) | shared_dsp_palette_w);
+wire        demon_dsp_execute_set =
+    demon_tms_port1_wr && dsp_host_main_selected &&
+    (shared_dsp_ram_addr[12:0] <= 13'd1) && (tms_dout == 16'd0);
+wire        demon_tms_bio_release =
+    demon_tms_port3_wr && (tms_dout == 16'd0);
+wire        demon_dsp_release_now =
+    demon_tms_bio_release && dsp_execute;
+
+wire        shared_dsp_sprite_word0_w =
+    shared_dsp_sprite_w && (shared_dsp_sprite_word == 2'd0);
+wire        shared_dsp_sprite_word1_w =
+    shared_dsp_sprite_w && (shared_dsp_sprite_word == 2'd1);
+wire        shared_dsp_sprite_word2_w =
+    shared_dsp_sprite_w && (shared_dsp_sprite_word == 2'd2);
+wire        shared_dsp_sprite_word3_w =
+    shared_dsp_sprite_w && (shared_dsp_sprite_word == 2'd3);
+
+// One start/inhibit event per 68000 write transaction.
+wire demon_dsp_ctrl_write_active =
+    dw8 && !cpu_rw && !cpu_as_n &&
+    (!cpu_uds_n || !cpu_lds_n) && dsp_ctrl_cs;
+reg  demon_dsp_ctrl_write_active_d;
+always @(posedge clk_sys) begin
+    if (reset)
+        demon_dsp_ctrl_write_active_d <= 1'b0;
+    else
+        demon_dsp_ctrl_write_active_d <= demon_dsp_ctrl_write_active;
+end
+wire demon_dsp_ctrl_write =
+    demon_dsp_ctrl_write_active && !demon_dsp_ctrl_write_active_d;
+wire demon_dsp_start_cmd =
+    demon_dsp_ctrl_write && !cpu_dout[0];
+wire demon_dsp_inhibit_cmd =
+    demon_dsp_ctrl_write && cpu_dout[0];
+
+always @ (posedge clk_sys) begin
+    if ( reset == 1 ) begin
+        tms_int_n <= 1;
+        tms_bio <= 1;
+        tms_din <= 16'd0;
+        cpu_halt_by_dsp <= 1'b0;
+        dsp_active <= 1'b0;
+        dsp_host_seg <= 3'd0;
+        dsp_execute <= 1'b0;
+        dsp_halt_released <= 1'b0;
+        dsp_int_delay <= 3'd0;
+        shared_dsp_ram_din <= 16'd0;
+        shared_dsp_ram_addr <= 14'd0;
+        shared_dsp_ram_w <= 1'b0;
+        shared_dsp_sprite_w <= 1'b0;
+        shared_dsp_palette_w <= 1'b0;
+    end else begin
+        if (clk_14M_N && (dsp_int_delay != 3'd0))
+            dsp_int_delay <= dsp_int_delay - 3'd1;
+
+        shared_dsp_ram_w <= 1'b0;
+        shared_dsp_sprite_w <= 1'b0;
+        shared_dsp_palette_w <= 1'b0;
+
+        if (demon_tms_port_rd) begin
+            case (demon_tms_port)
+                3'h1: tms_din <= demon_dsp_port1_din_mux;
+                default: tms_din <= 16'd0;
+            endcase
+        end
+
+        if (demon_tms_port_wr) begin
+            case (demon_tms_port)
+                3'h0: begin
+                    dsp_host_seg <= tms_dout[15:13];
+                    shared_dsp_ram_addr <= {1'b0, tms_dout[12:0]};
+                end
+                3'h1: begin
+                    shared_dsp_ram_din <= tms_dout;
+                    dsp_execute <= demon_dsp_execute_set;
+                    case (dsp_host_seg)
+                        3'h3: shared_dsp_ram_w <= 1'b1;
+                        3'h4: shared_dsp_sprite_w <= 1'b1;
+                        3'h5: shared_dsp_palette_w <= 1'b1;
+                        default: ;
+                    endcase
+                end
+                3'h3: begin
+                    if (tms_dout[15]) begin
+                        tms_bio <= 1'b1;
+                    end else if (tms_dout == 16'd0) begin
+                        tms_bio <= 1'b0;
+                        if (dsp_execute) begin
+                            cpu_halt_by_dsp <= 1'b0;
+                            dsp_execute <= 1'b0;
+                            dsp_halt_released <= 1'b1;
+                        end
+                    end
+                end
+                default: ;
+            endcase
+        end
+
+        if (dw8 && dsp_rom_loaded) begin
+            if (demon_dsp_inhibit_cmd) begin
+                tms_int_n <= 1'b1;
+                dsp_active <= 1'b0;
+                dsp_int_delay <= 3'd0;
+            end else if (demon_dsp_start_cmd &&
+                         !demon_dsp_release_now) begin
+                dsp_active <= 1'b1;
+                tms_int_n <= 1'b1;
+                dsp_int_delay <= (dsp_active || dsp_halt_released) ?
+                                 3'd7 : 3'd3;
+                cpu_halt_by_dsp <= 1'b1;
+                dsp_halt_released <= 1'b0;
+            end else if (dsp_active) begin
+                tms_int_n <= (dsp_int_delay != 3'd0);
+            end else begin
+                tms_int_n <= 1'b1;
+                dsp_int_delay <= 3'd0;
+            end
+        end else begin
+            tms_int_n <= 1'b1;
+            dsp_active <= 1'b0;
+            dsp_int_delay <= 3'd0;
+            cpu_halt_by_dsp <= 1'b0;
+            dsp_halt_released <= 1'b0;
+        end
+
+        if (demon_dsp_release_now)
+            cpu_halt_by_dsp <= 1'b0;
+    end
+end
+
+// DSP program ROM download window, appended after the sound ROM:
+// 0x208000-0x208fff in the assembled .rom. Even byte is the high
+// byte; the word is written when the odd byte arrives. The loaded
+// flag is deliberately not cleared by reset: reset is asserted for
+// the whole download and for DIP changes, and clearing it there
+// would disable the DSP after every load. It starts cleared at
+// power-up/configuration, so a patched ROM without the DSP part
+// leaves the DSP inactive. Instance switches reconfigure the core
+// on Pocket; if that ever stops being true, this flag needs a
+// download-session clear that cannot fire after the DSP window.
+reg  [11:0] dsp_download_addr;
+reg         tms_rom_w;
+reg  [15:0] tms_rom_din;
+wire        dsp_rom_download =
+    dw8 && ioctl_download && ioctl_index == 16'd0 &&
+    ioctl_addr >= 25'h208000 && ioctl_addr < 25'h209000;
+
+always @ (posedge clk_sys) begin
+    if (dsp_rom_download && ioctl_wr)
+        dsp_rom_loaded <= 1'b1;
+
+    tms_rom_w <= 1'b0;
+    if (dsp_rom_download) begin
+        dsp_download_addr <= ioctl_addr[11:1];
+        tms_rom_w <= ioctl_wr & ioctl_addr[0];
+        tms_rom_din[{ ~ioctl_addr[0], 3'b111 } -: 8] <= ioctl_dout;
+    end
+end
+
+dual_port_ram #(.LEN(4096), .DATA_WIDTH(16)) dsp_rom
+(
+    .clock_a( clk_sys ),
+    .address_a( dsp_download_addr ),
+    .wren_a( tms_rom_w ),
+    .data_a( tms_rom_din ),
+    .q_a( ),
+
+    .clock_b( clk_sys ),
+    .address_b( tms_rom_addr ),
+    .data_b( 16'd0 ),
+    .wren_b( 1'b0 ),
+    .q_b( tms_rom_dout )
+);
+
 wire [31:0] tile_attr_dout;
 wire [15:0] sprite_attr_0_dout;
 wire [15:0] sprite_attr_1_dout;
@@ -920,7 +1236,7 @@ reg [3:0] tile_draw_state;
 
 reg [2:0] layer;    // 4 layers + 1 for initial background
 
-wire [14:0] tile_idx         = tile_attr[14:0];
+wire [14:0] tile_idx         = dw8 ? {1'b0, tile_attr[13:0]} : tile_attr[14:0];
 wire  [3:0] tile_priority    = tile_attr[31:28];
 wire  [5:0] tile_palette_idx = tile_attr[21:16];
 wire        tile_hidden      = tile_attr[15];
@@ -1027,7 +1343,7 @@ reg [3:0] sprite_priority_buf [327:0];
 reg  [9:0] sprite_x;         // offset from left side of sprite
 reg  [9:0] sprite_y;
 
-wire [14:0] sprite_index    = sprite_attr_0_buf_dout[14:0] /* synthesis keep */;
+wire [14:0] sprite_index    = dw8 ? {1'b0, sprite_attr_0_buf_dout[13:0]} : sprite_attr_0_buf_dout[14:0] /* synthesis keep */;
 wire        sprite_hidden   = sprite_attr_0_buf_dout[15] /* synthesis keep */;
 
 wire [5:0] sprite_pal_addr  = sprite_attr_1_buf_dout[5:0] /* synthesis keep */;
@@ -1372,10 +1688,10 @@ dual_port_ram #(.LEN(16384), .DATA_WIDTH(16)) ram_tile_l (
 // indirect access through offset register
 // split up so 64 bits can be read in a single clock
 dual_port_ram #(.LEN(256), .DATA_WIDTH(16)) sprite_ram_0 (
-    .clock_a ( clk_10M ),
-    .address_a ( curr_sprite_ofs[9:2] ),
-    .wren_a ( sprite_0_cs & !cpu_rw),
-    .data_a ( cpu_dout ),
+    .clock_a ( dw8 ? clk_sys : clk_10M ),
+    .address_a ( dsp_host_sprite_access ? shared_dsp_sprite_slot : curr_sprite_ofs[9:2] ),
+    .wren_a ( (sprite_0_cs & !cpu_rw & !cpu_halt_by_dsp) | (dw8 & shared_dsp_sprite_word0_w) ),
+    .data_a ( (dw8 & shared_dsp_sprite_word0_w) ? shared_dsp_ram_din : cpu_dout ),
     .q_a ( sprite_0_dout ),
 
     .clock_b ( clk_sys ),
@@ -1398,10 +1714,10 @@ dual_port_ram #(.LEN(256), .DATA_WIDTH(16)) sprite_ram_0_buf (
 );
 
 dual_port_ram #(.LEN(256), .DATA_WIDTH(16)) sprite_ram_1 (
-    .clock_a ( clk_10M ),
-    .address_a ( curr_sprite_ofs[9:2] ),
-    .wren_a ( sprite_1_cs  & !cpu_rw ),
-    .data_a ( cpu_dout ),
+    .clock_a ( dw8 ? clk_sys : clk_10M ),
+    .address_a ( dsp_host_sprite_access ? shared_dsp_sprite_slot : curr_sprite_ofs[9:2] ),
+    .wren_a ( (sprite_1_cs & !cpu_rw & !cpu_halt_by_dsp) | (dw8 & shared_dsp_sprite_word1_w) ),
+    .data_a ( (dw8 & shared_dsp_sprite_word1_w) ? shared_dsp_ram_din : cpu_dout ),
     .q_a ( sprite_1_dout ),
 
     .clock_b ( clk_sys ),
@@ -1424,10 +1740,10 @@ dual_port_ram #(.LEN(256), .DATA_WIDTH(16)) sprite_ram_1_buf (
 );
 
 dual_port_ram #(.LEN(256), .DATA_WIDTH(16)) sprite_ram_2 (
-    .clock_a ( clk_10M ),
-    .address_a ( curr_sprite_ofs[9:2] ),
-    .wren_a ( sprite_2_cs  & !cpu_rw ),
-    .data_a ( cpu_dout ),
+    .clock_a ( dw8 ? clk_sys : clk_10M ),
+    .address_a ( dsp_host_sprite_access ? shared_dsp_sprite_slot : curr_sprite_ofs[9:2] ),
+    .wren_a ( (sprite_2_cs & !cpu_rw & !cpu_halt_by_dsp) | (dw8 & shared_dsp_sprite_word2_w) ),
+    .data_a ( (dw8 & shared_dsp_sprite_word2_w) ? shared_dsp_ram_din : cpu_dout ),
     .q_a ( sprite_2_dout ),
 
     .clock_b ( clk_sys ),
@@ -1450,10 +1766,10 @@ dual_port_ram #(.LEN(256), .DATA_WIDTH(16)) sprite_ram_2_buf (
 );
 
 dual_port_ram #(.LEN(256), .DATA_WIDTH(16)) sprite_ram_3 (
-    .clock_a ( clk_10M ),
-    .address_a ( curr_sprite_ofs[9:2] ),
-    .wren_a ( sprite_3_cs  & !cpu_rw ),
-    .data_a ( cpu_dout ),
+    .clock_a ( dw8 ? clk_sys : clk_10M ),
+    .address_a ( dsp_host_sprite_access ? shared_dsp_sprite_slot : curr_sprite_ofs[9:2] ),
+    .wren_a ( (sprite_3_cs & !cpu_rw & !cpu_halt_by_dsp) | (dw8 & shared_dsp_sprite_word3_w) ),
+    .data_a ( (dw8 & shared_dsp_sprite_word3_w) ? shared_dsp_ram_din : cpu_dout ),
     .q_a ( sprite_3_dout ),
 
     .clock_b ( clk_sys ),
@@ -1506,10 +1822,10 @@ dual_port_ram #(.LEN(256), .DATA_WIDTH(16)) sprite_ram_size_buf (
 // background palette ram low
 // does this need to be byte addressable?
 dual_port_ram #(.LEN(1024), .DATA_WIDTH(8)) tile_palram_l (
-    .clock_a ( clk_10M ),
-    .address_a ( cpu_a[10:1] ),
-    .wren_a ( tile_palette_cs & !cpu_rw & !cpu_lds_n),
-    .data_a ( cpu_dout[7:0] ),
+    .clock_a ( dw8 ? clk_sys : clk_10M ),
+    .address_a ( dsp_host_palette_access ? shared_dsp_palette_addr : cpu_a[10:1] ),
+    .wren_a ( (tile_palette_cs & !cpu_rw & !cpu_lds_n & !cpu_halt_by_dsp) | (dw8 & shared_dsp_palette_w & shared_dsp_palette_tile) ),
+    .data_a ( (dw8 & shared_dsp_palette_w) ? shared_dsp_ram_din[7:0] : cpu_dout[7:0] ),
     .q_a ( tile_palette_cpu_dout[7:0] ),
 
     .clock_b ( clk_sys ),
@@ -1520,10 +1836,10 @@ dual_port_ram #(.LEN(1024), .DATA_WIDTH(8)) tile_palram_l (
 
 // background palette ram high
 dual_port_ram #(.LEN(1024), .DATA_WIDTH(8)) tile_palram_h (
-    .clock_a ( clk_10M ),
-    .address_a ( cpu_a[10:1] ),
-    .wren_a ( tile_palette_cs & !cpu_rw & !cpu_uds_n),
-    .data_a ( cpu_dout[15:8] ),
+    .clock_a ( dw8 ? clk_sys : clk_10M ),
+    .address_a ( dsp_host_palette_access ? shared_dsp_palette_addr : cpu_a[10:1] ),
+    .wren_a ( (tile_palette_cs & !cpu_rw & !cpu_uds_n & !cpu_halt_by_dsp) | (dw8 & shared_dsp_palette_w & shared_dsp_palette_tile) ),
+    .data_a ( (dw8 & shared_dsp_palette_w) ? shared_dsp_ram_din[15:8] : cpu_dout[15:8] ),
     .q_a ( tile_palette_cpu_dout[15:8] ),
 
     .clock_b ( clk_sys ),
@@ -1535,10 +1851,10 @@ dual_port_ram #(.LEN(1024), .DATA_WIDTH(8)) tile_palram_h (
 // sprite palette ram low
 // does this need to be byte addressable?
 dual_port_ram #(.LEN(1024), .DATA_WIDTH(8)) sprite_palram_l (
-    .clock_a ( clk_10M ),
-    .address_a ( cpu_a[10:1] ),
-    .wren_a ( sprite_palette_cs & !cpu_rw & !cpu_lds_n),
-    .data_a ( cpu_dout[7:0] ),
+    .clock_a ( dw8 ? clk_sys : clk_10M ),
+    .address_a ( dsp_host_palette_access ? shared_dsp_palette_addr : cpu_a[10:1] ),
+    .wren_a ( (sprite_palette_cs & !cpu_rw & !cpu_lds_n & !cpu_halt_by_dsp) | (dw8 & shared_dsp_palette_w & !shared_dsp_palette_tile) ),
+    .data_a ( (dw8 & shared_dsp_palette_w) ? shared_dsp_ram_din[7:0] : cpu_dout[7:0] ),
     .q_a ( sprite_palette_cpu_dout[7:0] ),
 
     .clock_b ( clk_sys ),
@@ -1549,10 +1865,10 @@ dual_port_ram #(.LEN(1024), .DATA_WIDTH(8)) sprite_palram_l (
 
 // background palette ram high
 dual_port_ram #(.LEN(1024), .DATA_WIDTH(8)) sprite_palram_h (
-    .clock_a ( clk_10M ),
-    .address_a ( cpu_a[10:1] ),
-    .wren_a ( sprite_palette_cs & !cpu_rw & !cpu_uds_n),
-    .data_a ( cpu_dout[15:8] ),
+    .clock_a ( dw8 ? clk_sys : clk_10M ),
+    .address_a ( dsp_host_palette_access ? shared_dsp_palette_addr : cpu_a[10:1] ),
+    .wren_a ( (sprite_palette_cs & !cpu_rw & !cpu_uds_n & !cpu_halt_by_dsp) | (dw8 & shared_dsp_palette_w & !shared_dsp_palette_tile) ),
+    .data_a ( (dw8 & shared_dsp_palette_w) ? shared_dsp_ram_din[15:8] : cpu_dout[15:8] ),
     .q_a ( sprite_palette_cpu_dout[15:8] ),
 
     .clock_b ( clk_sys ),
@@ -1735,28 +2051,31 @@ wire [15:0] stage_b_data = (stage_bseq == 3'd1) ?
 dual_port_ram #(.LEN(16384), .DATA_WIDTH(8))    ram16kx8_L (
     .clock_a ( clk_10M ),
     .address_a ( cpu_a[14:1] ),
-    .wren_a ( !cpu_rw & ram_cs & !cpu_lds_n ),
+    .wren_a ( !cpu_rw & ram_cs & !cpu_lds_n & !cpu_halt_by_dsp ),
     .data_a ( ram_data_in[7:0] ),
     .q_a (  ram_dout[7:0] ),
+    // Port B is shared: Truxton Stage Select loop/rank/music
+    // writes, or the Demon's World DSP host segment 3 (dw8).
+    // The two never run on the same board.
     .clock_b ( clk_sys ),
-    .address_b ( stage_b_addr ),
-    .wren_b ( stage_b_wr ),
-    .data_b ( stage_b_data[7:0] ),
-    .q_b ( )
+    .address_b ( dw8 ? shared_dsp_ram_addr : stage_b_addr ),
+    .wren_b ( dw8 ? shared_dsp_ram_w : stage_b_wr ),
+    .data_b ( dw8 ? shared_dsp_ram_din[7:0] : stage_b_data[7:0] ),
+    .q_b ( shared_dsp_ram_dout[7:0] )
     );
 
 // main 68k ram high
 dual_port_ram #(.LEN(16384), .DATA_WIDTH(8))     ram16kx8_H (
     .clock_a ( clk_10M ),
     .address_a ( cpu_a[14:1] ),
-    .wren_a ( !cpu_rw & ram_cs & !cpu_uds_n ),
+    .wren_a ( !cpu_rw & ram_cs & !cpu_uds_n & !cpu_halt_by_dsp ),
     .data_a ( ram_data_in[15:8] ),
     .q_a (  ram_dout[15:8] ),
     .clock_b ( clk_sys ),
-    .address_b ( stage_b_addr ),
-    .wren_b ( stage_b_wr ),
-    .data_b ( stage_b_data[15:8] ),
-    .q_b ( )
+    .address_b ( dw8 ? shared_dsp_ram_addr : stage_b_addr ),
+    .wren_b ( dw8 ? shared_dsp_ram_w : stage_b_wr ),
+    .data_b ( dw8 ? shared_dsp_ram_din[15:8] : stage_b_data[15:8] ),
+    .q_b ( shared_dsp_ram_dout[15:8] )
 );
 
 

@@ -20,7 +20,11 @@
 // extract bench it is the test-top net between controller and core).
 // Simulation only: on real hardware the adapter receives ack as a port.
 module ioctl_pump #(
+`ifdef DEMONSWORLD
+    parameter ROM_BYTES   = 2134016,   // 0x209000 incl. DSP ROM
+`else
     parameter ROM_BYTES   = 2117632,   // 0x204000
+`endif
     parameter START_DELAY = 4096       // clk_sys cycles before session 1
 )(
     input  wire        clk,
@@ -34,7 +38,11 @@ module ioctl_pump #(
     wire sdram_ack = tb_parity.dut.sdram_ack;
 
     reg [7:0] rom [0:ROM_BYTES-1];
+`ifdef DEMONSWORLD
+    initial $readmemh("demonwld.hex", rom);
+`else
     initial $readmemh("truxton.hex", rom);
+`endif
 
     localparam S_DELAY = 0, S_BYTE = 1, S_GAP = 2, S_ACK = 3, S_DGAP = 4, S_DONE = 5;
     reg [2:0]  state;
@@ -46,9 +54,16 @@ module ioctl_pump #(
     // number of bytes in the current phase
     wire [26:0] phase_len = (phase == 0) ? 27'd1 :
                             (phase == 1) ? 27'd3 : ROM_BYTES[26:0];
+`ifdef DEMONSWORLD
+    // pcb 8; DSWA=00 DSWB=00 TJUMP=01 (Set 1 Territory Toaplan)
+    wire [7:0] cur_byte = (phase == 0) ? 8'h08 :
+                          (phase == 1) ? (byte_cnt == 2 ? 8'h01 : 8'h00) :
+                                         rom[byte_cnt];
+`else
     wire [7:0] cur_byte = (phase == 0) ? 8'h04 :
                           (phase == 1) ? (byte_cnt == 0 ? 8'h01 : 8'h00) :
                                          rom[byte_cnt];
+`endif
     wire last_byte = (byte_cnt == phase_len - 1);
 
     initial begin

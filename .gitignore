@@ -1,10 +1,13 @@
 # build artifacts
 sim/obj-orig/
 sim/obj-extr/
+sim/obj-demons/
 sim/run-orig/
 sim/run-extr/
+sim/run-demons/
 sim/netlists/
 obj_dir/
+__pycache__/
 *.bin
 
 # Quartus build (syn/)

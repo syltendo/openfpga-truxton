@@ -1009,6 +1009,7 @@ wire sound_latch_w_cs;
 wire z80_sound_status_cs;
 wire z80_sound_latch_r_cs;
 wire z80_sound_done_cs;
+wire dsp_ctrl_cs; // Demon's World select, declared for chip_select (.*)
 
 chip_select cs (.*);
 

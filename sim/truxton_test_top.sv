@@ -122,10 +122,17 @@ toaplan_v1 u_core
     .joy0(16'b0),
     .joy1(16'b0),
 
+`ifdef DEMONSWORLD
+    .sw0(8'h00),
+    .sw1(8'h00),
+    .sw2(8'h01),
+    .pcb(4'd8),
+`else
     .sw0(8'h01),
     .sw1(8'h00),
     .sw2(8'h00),
     .pcb(4'd4),
+`endif
 
     .turbo_68k(1'b0),
     .opl2_volume(2'd0),

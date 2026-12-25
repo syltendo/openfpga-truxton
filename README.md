@@ -2,11 +2,13 @@
 
 Port of the **Toaplan V1** arcade hardware to the Analogue Pocket
 (Truxton / Tatsujin hardware-tested, Out Zone, Hellfire, Fire
-Shark and Zero Wing added 2026-12-24/25; one core, `syltendo.Toaplan V1`, platform `toaplan1`,
+Shark, Zero Wing and Demon's World added 2026-12-24/25; one core,
+`syltendo.Toaplan V1`, platform `toaplan1`,
 game selected per instance), based on Erin Olafson's (va7deo)
 MiSTer core [zerowing](https://github.com/va7deo/zerowing) (GPLv3 — this project
 inherits the same license; the OPL2 implementation is LGPLv3+, T80 is
-BSD-like, see the source headers).
+BSD-like, the TMS32010 DSP is IKA32010 (BSD-2-Clause), see the
+source headers).
 
 Status: **prototype, hardware tested working 2026-12-24** (loading,
 attract, orientation, coin/start, gameplay) — mechanical extraction
@@ -64,6 +66,11 @@ Both Zero Wing sets have a persistent **Disable Red Flash**
 setting after Turbo Shot (Off by default): the arcade game
 flashes the screen solid red for one frame on every kill, and
 turning the setting on removes that flash without rebooting.
+Demon's World is horizontal too: Shot on B, Jump on A, Rapid
+Shot on X, no Rotate screen setting; its TMS32010 protection
+DSP runs the unpatched program (DSP ROM appended to the .rom),
+simulation-proven 2026-12-25, hardware test pending. Set 1 is
+the main instance, Sets 2-5 are alternatives.
 No ROMs are included and there is no release yet.
 
 Layout:

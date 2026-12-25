@@ -659,6 +659,7 @@ set_instance_assignment -name WEAK_PULL_UP_RESISTOR ON -to spi_ss
 
 set_global_assignment -name VERILOG_MACRO "POCKET=1"
 set_global_assignment -name SEARCH_PATH "../hdl"
+set_global_assignment -name SEARCH_PATH "../src/shared/ika32010"
 # Leave the blank line
 
 # =====================================================================
@@ -748,6 +749,8 @@ set_global_assignment -name VERILOG_FILE "../src/shared/jtframe_mixer.v"
 set_global_assignment -name VERILOG_FILE "../src/shared/rom_controller.v"
 set_global_assignment -name VERILOG_FILE "../src/shared/tile_cache.v"
 set_global_assignment -name VERILOG_FILE "../src/shared/video_timing.v"
+set_global_assignment -name SYSTEMVERILOG_FILE "../src/shared/demonwld_dsp.sv"
+set_global_assignment -name SYSTEMVERILOG_FILE "../src/shared/ika32010/IKA32010.sv"
 set_global_assignment -name SYSTEMVERILOG_FILE "../src/shared/fx68k/fx68k.sv"
 set_global_assignment -name SYSTEMVERILOG_FILE "../src/shared/fx68k/fx68kAlu.sv"
 set_global_assignment -name SYSTEMVERILOG_FILE "../src/shared/fx68k/uaddrPla.sv"

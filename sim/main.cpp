@@ -62,6 +62,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "cannot open trace files\n");
         return 1;
     }
+    setvbuf(stdout, nullptr, _IOLBF, 0);
     setvbuf(f_bus, nullptr, _IOFBF, 1 << 23);
     setvbuf(f_vid, nullptr, _IOFBF, 1 << 23);
     setvbuf(f_frm, nullptr, _IOFBF, 1 << 16);

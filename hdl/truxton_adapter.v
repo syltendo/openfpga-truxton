@@ -98,24 +98,28 @@ assign sw1 = dipsw[15:8];   // DSWB
 assign sw2 = dipsw[23:16];  // TJUMP (bits [3:0] used)
 // Game select per instance (Syl, 2026-12-24: core renamed Toaplan
 // V1, Out Zone next after Truxton). The PCB id rides in MOD bits
-// 6:4, written per instance JSON (memory_writes 0xf9000000): jtframe
-// reserves those bits for LVBL/LHBL black-frame removal, but this
+// 7:4, written per instance JSON (memory_writes 0xf9000000): jtframe
+// reserves bits 6:4 for LVBL/LHBL black-frame removal, but this
 // top ties black_frame off and drives rotation manually from MOD
-// bits 0/2, so nothing here consumes 6:4 -- if a future base update
-// starts consuming them, move the game id elsewhere. Ids follow
-// upstream zerowing: 0 Zero Wing, 1 Out Zone conversion, 2 Out
-// Zone, 3 Hellfire, 4 Truxton, 5 Fire Shark. MOD low byte per
-// game: bit 0 vertical, bit 2 rotation-sense xor, bits 6:4 pcb
-// -- Truxton 0x45, Out Zone 0x25, Fire Shark 0x55 (all vertical,
-// unity volume 0x80 above), Hellfire 0x30 and Zero Wing 0x00
-// (horizontal).
-assign pcb = {1'b0, core_mod[6:4]};
+// bits 0/2, so nothing here consumes 7:4 -- if a future base update
+// starts consuming them, move the game id elsewhere. The vendored
+// jtframe_pocket_cfg passes MOD bit 7 through for this widening;
+// existing instances have bit 7 = 0, so ids 0-7 are unchanged.
+// Ids: 0 Zero Wing, 1 Out Zone conversion, 2 Out Zone, 3 Hellfire,
+// 4 Truxton, 5 Fire Shark, 6 Vimana (reserved), 7 Rally Bike
+// (reserved), 8 Demon's World. MOD low byte per game: bit 0
+// vertical, bit 2 rotation-sense xor, bits 7:4 pcb -- Truxton
+// 0x45, Out Zone 0x25, Fire Shark 0x55 (all vertical, unity
+// volume 0x80 above), Hellfire 0x30 and Demon's World 0x80
+// and Zero Wing 0x00 (horizontal). MOD bit 3 is the Same! 1P
+// flag below, not part of the pcb id.
+assign pcb = core_mod[7:4];
 // Same! Same! Same! 1P set (Syl, 2026-12-25): MOD bit 3 flags
 // the one Fire Shark alternative whose player struct sits at a
 // different RAM address, so the smart-Turbo red-weapon snoop
 // (fireshark_red) watches the right word. Instance MOD 0x805d
 // instead of 0x8055 (pocket/package.py); bit 3 is otherwise
-// unused by this top (bits 0/2 rotation, 6:4 pcb, 15:8 volume).
+// unused by this top (bits 0/2 rotation, 7:4 pcb, 15:8 volume).
 assign samesame_1p = core_mod[3] & (pcb == 4'd5);
 
 // --- Reduced status -----------------------------------------------------

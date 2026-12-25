@@ -34,6 +34,7 @@ module chip_select
     output       sprite_ram_cs,
     output       fcu_flip_cs,
     output       reset_z80_cs,
+    output       dsp_ctrl_cs, // Demon's World only; 0 elsewhere
 
     // M68K selects, Fire Shark (TP-017) only: inputs/DIPs are read
     // by the 68k, and the sound CPU is fed through a latch instead
@@ -71,6 +72,9 @@ localparam pcb_out_zone      = 2;
 localparam pcb_hellfire      = 3;
 localparam pcb_truxton       = 4;
 localparam pcb_fire_shark    = 5;
+localparam pcb_vimana        = 6; // reserved
+localparam pcb_rally_bike    = 7; // reserved
+localparam pcb_demons_world  = 8;
 
 function m68k_cs;
         input [23:0] base_address;
@@ -88,8 +92,53 @@ end
 endfunction
 
 always @(*) begin
+    // Defaults first: every select is assigned for every pcb, so an
+    // unimplemented/reserved id cannot latch a stale select. Cases
+    // below override the selects their board actually decodes.
+    prog_rom_cs          = 0;
+    ram_cs               = 0;
+    scroll_ofs_x_cs      = 0;
+    scroll_ofs_y_cs      = 0;
+    frame_done_cs        = 0;
+    int_en_cs            = 0;
+    crtc_cs              = 0;
+    tile_ofs_cs          = 0;
+    tile_attr_cs         = 0;
+    tile_num_cs          = 0;
+    scroll_cs            = 0;
+    shared_ram_cs        = 0;
+    vblank_cs            = 0;
+    tile_palette_cs      = 0;
+    bcu_flip_cs          = 0;
+    sprite_palette_cs    = 0;
+    sprite_ofs_cs        = 0;
+    sprite_cs            = 0;
+    sprite_size_cs       = 0;
+    sprite_ram_cs        = 0;
+    fcu_flip_cs          = 0;
+    reset_z80_cs         = 0;
+    dsp_ctrl_cs          = 0;
+    m68k_p1_cs           = 0;
+    m68k_p2_cs           = 0;
+    m68k_dswa_cs         = 0;
+    m68k_dswb_cs         = 0;
+    m68k_system_cs       = 0;
+    m68k_tjump_cs        = 0;
+    sound_latch_w_cs     = 0;
+    z80_p1_cs            = 0;
+    z80_p2_cs            = 0;
+    z80_dswa_cs          = 0;
+    z80_dswb_cs          = 0;
+    z80_system_cs        = 0;
+    z80_tjump_cs         = 0;
+    z80_sound0_cs        = 0;
+    z80_sound1_cs        = 0;
+    z80_sound_status_cs  = 0;
+    z80_sound_latch_r_cs = 0;
+    z80_sound_done_cs    = 0;
 
-    if (pcb == pcb_zero_wing || pcb == pcb_hellfire) begin
+    if (pcb == pcb_zero_wing || pcb == pcb_hellfire ||
+        pcb == pcb_demons_world) begin
         scroll_y_offset = 16;
     end else begin
         scroll_y_offset = 0;
@@ -356,6 +405,55 @@ always @(*) begin
             z80_sound1_cs     = z80_cs( 8'h81 );
             z80_sound_latch_r_cs = z80_cs( 8'ha0 );
             z80_sound_done_cs    = z80_cs( 8'hb0 );
+        end
+
+        // Demon's World / Horror Story (TP-016, pcb 8): horizontal,
+        // Z80 inputs/DIPs, shared RAM, and the TMS32010 protection
+        // DSP control register at 0xe0000a. Map follows va7deo's
+        // demonswld chip select, cross-checked against the
+        // consolidated Toaplan1 board-8 decode. Every output is
+        // assigned (defaults above plus this case).
+        pcb_demons_world: begin
+            prog_rom_cs       = m68k_cs( 'h000000, 18 );
+
+            vblank_cs         = m68k_cs( 'h400000,  1 );
+            int_en_cs         = m68k_cs( 'h400002,  1 );
+            crtc_cs           = m68k_cs( 'h400008,  3 );
+
+            tile_palette_cs   = m68k_cs( 'h404000, 11 );
+            sprite_palette_cs = m68k_cs( 'h406000, 11 );
+
+            shared_ram_cs     = m68k_cs( 'h600000, 12 );
+
+            bcu_flip_cs       = m68k_cs( 'h800000,  1 );
+            tile_ofs_cs       = m68k_cs( 'h800002,  1 );
+            tile_attr_cs      = m68k_cs( 'h800004,  1 );
+            // Upstream decodes this single address only (width 0);
+            // preserve that instead of widening it silently.
+            tile_num_cs       = m68k_cs( 'h800006,  0 );
+            scroll_cs         = m68k_cs( 'h800010,  4 );
+
+            frame_done_cs     = m68k_cs( 'hA00000,  1 );
+            sprite_ofs_cs     = m68k_cs( 'hA00002,  1 );
+            sprite_cs         = m68k_cs( 'hA00004,  1 );
+            sprite_size_cs    = m68k_cs( 'hA00006,  1 );
+
+            ram_cs            = m68k_cs( 'hC00000, 14 );
+
+            scroll_ofs_x_cs   = m68k_cs( 'hE00000,  1 );
+            scroll_ofs_y_cs   = m68k_cs( 'hE00002,  1 );
+            fcu_flip_cs       = m68k_cs( 'hE00006,  1 );
+            reset_z80_cs      = m68k_cs( 'hE00008,  1 );
+            dsp_ctrl_cs       = m68k_cs( 'hE0000A,  1 );
+
+            z80_p1_cs         = z80_cs( 8'h80 );
+            z80_p2_cs         = z80_cs( 8'hC0 );
+            z80_dswa_cs       = z80_cs( 8'hE0 );
+            z80_dswb_cs       = z80_cs( 8'hA0 );
+            z80_system_cs     = z80_cs( 8'h60 );
+            z80_tjump_cs      = z80_cs( 8'h20 );
+            z80_sound0_cs     = z80_cs( 8'h00 );
+            z80_sound1_cs     = z80_cs( 8'h01 );
         end
 
         default:;
