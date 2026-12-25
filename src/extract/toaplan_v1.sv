@@ -760,11 +760,13 @@ end
 reg [15:0] scroll_x [3:0];
 reg [15:0] scroll_y [3:0];
 
-// Zero Wing red kill flash (Syl, 2026-12-25): the game adds
-// 0x8000 to layer 1's Y scroll for one frame on every kill,
-// showing the red half of the layer. With Disable Red Flash on,
-// zerowing_flash clears that bit on the write so the red half
-// is never shown; off (default) is the original behaviour.
+// Zero Wing red kill flash (Syl, 2026-12-25): on a kill the
+// vblank routine writes 0x8000 then 0x0680 to layer 1's Y
+// scroll; the normal shadow has bit 15 set (starfield half)
+// and the 0x0680 restore write is the red frame (hardware
+// polarity check). With Disable Red Flash on, zerowing_flash
+// sets bit 15 on the write so the red half is never shown;
+// off (default) is the original behaviour.
 wire [15:0] scroll_value;
 zerowing_flash u_zerowing_flash(
     .disable_flash ( disable_red_flash ),

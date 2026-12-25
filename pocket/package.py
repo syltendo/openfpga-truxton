@@ -556,7 +556,7 @@ def zerowing_preset(variant="main"):
         # flash the screen solid red for one frame on every
         # kill (layer 1 Y scroll +0x8000, ROM 0x186). Persistent
         # status bit 19, Off by default so the original effect
-        # stays; On clears the flash bit in the HDL
+        # stays; On sets the starfield bit in the HDL
         # (zerowing_flash) without rebooting. Right after Turbo
         # Shot, like Truxton's Start Stage/Loop.
         {"name": "Disable Red Flash", "id": 19, "type": "check",

@@ -1,6 +1,7 @@
 // Unit test for zerowing_flash: with the setting on, Zero Wing
-// layer 1 Y-scroll writes lose bit 15 (the +0x8000 red kill
-// flash); everything else passes through unchanged.
+// layer 1 Y-scroll writes gain bit 15 (the starfield half; the
+// 0x0680 restore write is the red frame, hardware 2026-12-25);
+// everything else passes through unchanged.
 // Run: iverilog -o /tmp/tb_flash sim/tb_zerowing_flash.v \
 //        hdl/zerowing_flash.v && vvp /tmp/tb_flash
 `timescale 1ns/1ps
@@ -37,18 +38,18 @@ module tb_zerowing_flash;
         scroll_value = 16'h86a5; check(16'h86a5, "off flash+base");
         scroll_value = 16'h06a5; check(16'h06a5, "off normal");
 
-        // Setting on: flash write lands as the un-flashed value.
+        // Setting on: the red restore write 0x0680 lands as the
+        // normal shadow value 0x8680; the kill write 0x8000 and
+        // the normal shadow (bit 15 already set) are unchanged.
         disable_flash = 1;
-        scroll_value = 16'h8000; check(16'h0000, "on flash");
-        scroll_value = 16'h86a5; check(16'h06a5, "on flash+base");
-        scroll_value = 16'hffff; check(16'h7fff, "on all bits");
-        // Normal scroll writes (alternate path adds 0x0680) and
-        // every value below 0x8000 pass through bit-exact.
-        scroll_value = 16'h0680; check(16'h0680, "on normal step");
-        scroll_value = 16'h7fff; check(16'h7fff, "on max normal");
+        scroll_value = 16'h0680; check(16'h8680, "on restore");
+        scroll_value = 16'h8000; check(16'h8000, "on kill");
+        scroll_value = 16'h8680; check(16'h8680, "on shadow");
+        scroll_value = 16'h0000; check(16'h8000, "on zero");
+        scroll_value = 16'h7fff; check(16'hffff, "on max low");
         for( v = 0; v < 65536; v = v + 257 ) begin
             scroll_value = v[15:0];
-            check({1'b0, v[14:0]}, "on sweep");
+            check({1'b1, v[14:0]}, "on sweep");
         end
 
         // Only layer 1 Y on Zero Wing is filtered.
@@ -62,7 +63,7 @@ module tb_zerowing_flash;
         pcb = 3; check(16'h8000, "Hellfire layer 1 Y");
         pcb = 4; check(16'h8000, "Truxton layer 1 Y");
         pcb = 5; check(16'h8000, "Fire Shark layer 1 Y");
-        pcb = 0; check(16'h0000, "Zero Wing again");
+        pcb = 0; check(16'h8000, "Zero Wing again");
 
         if( errors == 0 ) $display("PASS tb_zerowing_flash");
         else $display("FAIL tb_zerowing_flash: %0d errors", errors);
