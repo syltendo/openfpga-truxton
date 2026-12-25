@@ -1541,10 +1541,13 @@ dual_port_ram #(.LEN(1024), .DATA_WIDTH(8)) sprite_palram_h (
 //    checkpoint area, 0x081d1e = loop count (0 = first loop),
 //    0x081d22 / 0x081d64 = rank P1/P2 (capped 0x18).
 //  - Stage music starts at areas 2/20/42/61/80 (table at ROM
-//    0x1e6a, music in bits 2:0; boss music 6 at 16/38/57/76/99),
-//    so Stage 2-5 start one area earlier (19/41/60/79): the
-//    natural area increment then triggers stage music, rank and
-//    scroll setup exactly as in a played-through game. Stage 1
+//    0x1e6a, music in bits 2:0; boss music 6 at 16/38/57/76/99).
+//    Stage 2-5 start directly at their music area (20/42/61/80):
+//    starting one area earlier replayed the previous stage's
+//    opening sequence (left door leaf, Stage 1 intro music --
+//    Syl, hardware 2026-12-25). Rank and scroll setup read the
+//    area table at task init, so they are correct for the music
+//    area; the stage music itself is seeded below. Stage 1
 //    keeps the original 0.
 //  - New game (start pressed, ROM 0x0f5a) sets state 0x081cfe=5,
 //    swaps the two player structs twice in the score init
@@ -1567,10 +1570,16 @@ dual_port_ram #(.LEN(1024), .DATA_WIDTH(8)) sprite_palram_h (
 // ------------------------------------------------------------------
 wire truxton_stage_en = (pcb == pcb_truxton) &&
                         (start_stage != 3'd0 || start_loop != 2'd0);
-wire [15:0] start_area = (start_stage == 3'd1) ? 16'd19 :
-                         (start_stage == 3'd2) ? 16'd41 :
-                         (start_stage == 3'd3) ? 16'd60 :
-                         (start_stage == 3'd4) ? 16'd79 : 16'd0;
+wire [15:0] start_area = (start_stage == 3'd1) ? 16'd20 :
+                         (start_stage == 3'd2) ? 16'd42 :
+                         (start_stage == 3'd3) ? 16'd61 :
+                         (start_stage == 3'd4) ? 16'd80 : 16'd0;
+// Stage music ids from the area table (music in bits 2:0):
+// Stage 1 = 1, Stage 2 = 2, Stage 3 = 5, Stage 4 = 4, Stage 5 = 3.
+wire [15:0] start_music = (start_stage == 3'd1) ? 16'd2 :
+                          (start_stage == 3'd2) ? 16'd5 :
+                          (start_stage == 3'd3) ? 16'd4 :
+                          (start_stage == 3'd4) ? 16'd3 : 16'd0;
 wire ram_word_wr = ram_cs & !cpu_rw & !cpu_lds_n & !cpu_uds_n;
 reg  stage_arm;
 reg  [2:0] stage_bseq;   // port-B write sequencer, 0 = idle
@@ -1596,21 +1605,39 @@ always @(posedge clk_sys) begin
             // one wins.
             stage_bseq <= 3'd1;
         else if (stage_bseq != 3'd0)
-            stage_bseq <= (stage_bseq == 3'd4) ? 3'd0 :
+            stage_bseq <= (stage_bseq == 3'd5) ? 3'd0 :
                           stage_bseq + 3'd1;
     end
 end
 wire stage_subst = stage_arm && ram_word_wr &&
                    cpu_a[23:1] == 23'h040e8e && cpu_dout == 16'd0;
-wire [15:0] ram_data_in = stage_subst ? start_area : cpu_dout;
-// Port B: 1 = loop word, 2 = rank P1, 3 = rank P2 (Loop 2+ only)
+// Initial-start intro music (Syl, 2026-12-25): the new-game
+// handler queues sound commands e4/e8 at 0x081b96/98, the Stage 1
+// intro (distinct from the Stage 1 music), on a Stage 2+ start.
+// Substituting the chosen stage's music id for e8 while armed
+// (initial start only) starts the right music immediately, and
+// the port-B sequencer seeds the current-music word 0x081d30 so
+// later area increments and death/respawn see the correct track.
+// Death/respawn queues e4/e8 again with the arm already down, so
+// the correct resume behaviour Syl verified is preserved.
+wire intro_subst = stage_arm && start_stage != 3'd0 &&
+                   ram_word_wr &&
+                   cpu_a[23:1] == 23'h040dcc && cpu_dout == 16'h00e8;
+wire [15:0] ram_data_in = stage_subst ? start_area :
+                          intro_subst ? start_music : cpu_dout;
+// Port B: 1 = loop word, 2 = rank P1, 3 = rank P2 (Loop 2+ only),
+// 4 = current music 0x081d30 (Stage 2+ only, see intro above)
 wire        stage_b_wr = (stage_bseq == 3'd1) ||
                          ((stage_bseq == 3'd2 || stage_bseq == 3'd3) &&
-                          start_loop != 2'd0);
+                          start_loop != 2'd0) ||
+                         (stage_bseq == 3'd4 && start_stage != 3'd0);
 wire [13:0] stage_b_addr = (stage_bseq == 3'd1) ? 14'h0e8f :
-                           (stage_bseq == 3'd2) ? 14'h0e91 : 14'h0eb2;
+                           (stage_bseq == 3'd2) ? 14'h0e91 :
+                           (stage_bseq == 3'd4) ? 14'h0e98 : 14'h0eb2;
 wire [15:0] stage_b_data = (stage_bseq == 3'd1) ?
-                           {14'd0, start_loop} : 16'h0018;
+                           {14'd0, start_loop} :
+                           (stage_bseq == 3'd4) ? start_music :
+                           16'h0018;
 
 // main 68k ram low
 dual_port_ram #(.LEN(16384), .DATA_WIDTH(8))    ram16kx8_L (
