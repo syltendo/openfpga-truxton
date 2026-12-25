@@ -51,6 +51,7 @@ module truxton_adapter(
     output wire [ 7:0] sw1,
     output wire [ 7:0] sw2,
     output wire [ 3:0] pcb,
+    output wire        samesame_1p,
     output wire        turbo_68k,
     output wire [ 1:0] opl2_volume,
     output wire        swap_p1p2,
@@ -109,6 +110,13 @@ assign sw2 = dipsw[23:16];  // TJUMP (bits [3:0] used)
 // unity volume 0x80 above), Hellfire 0x30 and Zero Wing 0x00
 // (horizontal).
 assign pcb = {1'b0, core_mod[6:4]};
+// Same! Same! Same! 1P set (Syl, 2026-12-25): MOD bit 3 flags
+// the one Fire Shark alternative whose player struct sits at a
+// different RAM address, so the smart-Turbo red-weapon snoop
+// (fireshark_red) watches the right word. Instance MOD 0x805d
+// instead of 0x8055 (pocket/package.py); bit 3 is otherwise
+// unused by this top (bits 0/2 rotation, 6:4 pcb, 15:8 volume).
+assign samesame_1p = core_mod[3] & (pcb == 4'd5);
 
 // --- Reduced status -----------------------------------------------------
 assign opl2_volume  = status[44:43];

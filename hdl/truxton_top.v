@@ -194,6 +194,7 @@ wire [15:0] core_ioctl_index;
 wire [15:0] joy0, joy1;
 wire [ 7:0] sw0, sw1, sw2;
 wire [ 3:0] pcb;
+wire        samesame_1p, red_p1, red_p2;
 wire        turbo_68k, swap_p1p2, scroll_debug, status19;
 wire [ 1:0] opl2_volume;
 wire [ 3:0] hs_offset, vs_offset, hs_width, vs_width;
@@ -385,6 +386,7 @@ truxton_adapter u_adapter(
     .sw1              ( sw1              ),
     .sw2              ( sw2              ),
     .pcb              ( pcb              ),
+    .samesame_1p      ( samesame_1p      ),
     .turbo_68k        ( turbo_68k        ),
     .opl2_volume      ( opl2_volume      ),
     .swap_p1p2        ( swap_p1p2        ),
@@ -422,7 +424,19 @@ truxton_reset u_reset(
 // never pulsed. One generator per player, so handheld and docked
 // pad 2 are both covered. Held is gated with the Pocket-menu pause
 // so the pulse train restarts cleanly on menu close.
+//
+// Smart suspension on Fire Shark (Syl, 2026-12-25): the red
+// weapon is a continuous flamethrower that needs Shot held
+// steady to reach full length, so while a player has it
+// equipped (red_p1/red_p2 from the work-RAM snoop in
+// toaplan_v1, always 0 on other games) that player's Shot
+// passes through unpulsed, like the Mega Drive port's rapid-
+// fire suppression. Blue/green keep the pulse train, and it
+// resumes on the first frame tick after switching away from
+// red. The menu label is "Turbo Shot (smart)" on Fire Shark.
 wire turbo_en = status[13];
+wire turbo_en_a = turbo_en & ~red_p1;
+wire turbo_en_b = turbo_en & ~red_p2;
 reg  vbl_z;
 wire frame_tick = vbl & ~vbl_z;
 always @(posedge clk_sys) vbl_z <= game_reset ? 1'b0 : vbl;
@@ -432,19 +446,19 @@ truxton_turbo u_turbo_a(
     .clk        ( clk_sys    ),
     .rst        ( game_reset ),
     .frame_tick ( frame_tick ),
-    .held       ( turbo_en & joy0[4] & ~osd_shown ),
+    .held       ( turbo_en_a & joy0[4] & ~osd_shown ),
     .active     ( turbo_a    )
 );
 truxton_turbo u_turbo_b(
     .clk        ( clk_sys    ),
     .rst        ( game_reset ),
     .frame_tick ( frame_tick ),
-    .held       ( turbo_en & joy1[4] & ~osd_shown ),
+    .held       ( turbo_en_b & joy1[4] & ~osd_shown ),
     .active     ( turbo_b    )
 );
-wire [15:0] joy0_core = turbo_en ?
+wire [15:0] joy0_core = turbo_en_a ?
     { joy0[15:5], joy0[4] & turbo_a, joy0[3:0] } : joy0;
-wire [15:0] joy1_core = turbo_en ?
+wire [15:0] joy1_core = turbo_en_b ?
     { joy1[15:5], joy1[4] & turbo_b, joy1[3:0] } : joy1;
 
 toaplan_v1 u_core(
@@ -461,6 +475,9 @@ toaplan_v1 u_core(
     // right after the Truxton Stage/Loop field; toggling it
     // does not reboot (free status bit, like Turbo Shot).
     .disable_red_flash ( status[19]  ),
+    .fs_1p          ( samesame_1p    ),
+    .red_p1         ( red_p1         ),
+    .red_p2         ( red_p2         ),
     .ioctl_download ( core_ioctl_download ),
     .ioctl_wr       ( core_ioctl_wr  ),
     .ioctl_addr     ( core_ioctl_addr ),

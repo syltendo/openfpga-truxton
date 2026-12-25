@@ -30,6 +30,11 @@ while the Pocket menu is open, and a persistent **Turbo Shot**
 setting (Off by default, after Difficulty) pulses a held Shot one
 frame in five (~11.5 Hz); the second button (Bomb, or Shot
 Direction in Hellfire, Shield in Zero Wing) is never pulsed.
+On Fire Shark the setting is **Turbo Shot (smart)**: the pulse
+train suspends itself while the red flamethrower is equipped
+(it needs Shot held steady to reach full length) and resumes
+for the blue and green weapons, simulation-proven 2026-12-25,
+hardware test pending.
 Truxton also has non-persistent **Start Stage** (1–5) and
 **Start Loop** (1–3) settings after Turbo Shot, simulation-proven
 2026-12-25 (Stage 3 / Loop 2); changing Stage or Loop reboots

@@ -46,6 +46,16 @@ module toaplan_v1
     // Zero Wing Disable Red Flash (Syl, 2026-12-25): persistent
     // status bit 19; only pcb 0 uses it. See zerowing_flash.v.
     input  wire        disable_red_flash,
+    // Fire Shark smart Turbo Shot (Syl, 2026-12-25): fs_1p flags
+    // the Same! Same! Same! 1P set (MOD bit 3, player struct at a
+    // different RAM address); red_p1/red_p2 report the red
+    // flamethrower equipped per player, snooped from work RAM
+    // (fireshark_red, hdl/truxton_turbo.v), so the top level can
+    // suspend the turbo pulse train while it is equipped. Both
+    // outputs are 0 on every other pcb.
+    input  wire        fs_1p,
+    output wire        red_p1,
+    output wire        red_p2,
 
     // Download interface (regenerated ioctl, byte-wide)
     input  wire        ioctl_download,
@@ -1581,6 +1591,23 @@ wire [15:0] start_music = (start_stage == 3'd1) ? 16'd2 :
                           (start_stage == 3'd3) ? 16'd4 :
                           (start_stage == 3'd4) ? 16'd3 : 16'd0;
 wire ram_word_wr = ram_cs & !cpu_rw & !cpu_lds_n & !cpu_uds_n;
+// Fire Shark red-weapon snoop for smart Turbo Shot (see the
+// fs_1p/red_p1/red_p2 ports above and fireshark_red in
+// hdl/truxton_turbo.v). Observation only: nothing here feeds
+// back into the game logic.
+fireshark_red u_fireshark_red(
+    .clk      ( clk_sys                  ),
+    .rst      ( reset                    ),
+    .en       ( pcb == pcb_fire_shark    ),
+    .fs_1p    ( fs_1p                    ),
+    .cpu_cen  ( clk_10M                  ),
+    .ram_wr   ( ram_cs & !cpu_rw & !cpu_lds_n ),
+    .cpu_a    ( cpu_a[23:1]              ),
+    .cpu_dout ( cpu_dout[7:0]            ),
+    .vbl      ( vbl                      ),
+    .red_p1   ( red_p1                   ),
+    .red_p2   ( red_p2                   )
+);
 reg  stage_arm;
 reg  [2:0] stage_bseq;   // port-B write sequencer, 0 = idle
 always @(posedge clk_sys) begin

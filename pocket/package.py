@@ -158,7 +158,10 @@ def validate_interact_preset(preset, expected_order, composed,
     flip = by_name["Flip Screen"]
     if flip["defaultval"] != 0:
         sys.exit("Flip Screen must default OFF")
-    turbo = by_name["Turbo Shot"]
+    # Fire Shark carries the smart variant (suspended while the
+    # red flamethrower is equipped, Syl 2026-12-25); same id,
+    # address and persistence either way.
+    turbo = by_name.get("Turbo Shot") or by_name["Turbo Shot (smart)"]
     if (turbo["address"] != "0xfb000000" or turbo["defaultval"] != 0
             or turbo["value"] != (1 << 13) or turbo["value_off"] != 0
             or not turbo["persist"]):
@@ -589,7 +592,7 @@ def fireshark_preset(variant="main"):
     # MRA), Rotate screen defaults ON. DIP values follow the
     # upstream MRA, except Region defaults to Europe as in
     # MAME (DSWA=00, DSWB=00, TJUMP=02). Menu order mirrors the other games: gameplay first,
-    # Turbo Shot after Difficulty, Region right after Demo
+    # Turbo Shot (smart) after Difficulty, Region right after Demo
     # Sounds, display group lower, service entry last. The
     # unused DSWA bit 0 is covered by the Service Mode variable's
     # mask so it cannot leak 1; no grey Default entry.
@@ -598,8 +601,10 @@ def fireshark_preset(variant="main"):
     # coinage-only duplicate of Same! 2P): Same! Same! Same!
     # 2P/1P, Fire Shark Korea easier/harder. Same
     # board/layout/MOD; only the TJUMP byte
-    # (and, on the 1P set, Cabinet and the absent coin DIPs)
-    # differs, per MAME's toaplan1 definitions.
+    # (and, on the 1P set, Cabinet, the absent coin DIPs and
+    # MOD bit 3 flagging its shifted player struct for the
+    # smart-Turbo snoop) differs, per MAME's toaplan1
+    # definitions.
     variables = []
     if variant != "cabinet":
         # Coinage differs from Truxton: Coin A counts coins per
@@ -651,7 +656,13 @@ def fireshark_preset(variant="main"):
         # Uniform difficulty labels (Syl, 2026-12-25): plain
         # words only, no DIP-sheet rank letters.
         dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
-        {"name": "Turbo Shot", "id": 13, "type": "check",
+        # Smart turbo (Syl, 2026-12-25): the red weapon is a
+        # continuous flamethrower that needs Shot held steady
+        # to reach full length, so the core suspends the pulse
+        # train while it is equipped (work-RAM snoop,
+        # fireshark_red) and resumes it for blue/green. Same
+        # status bit 13 as the other games' Turbo Shot.
+        {"name": "Turbo Shot (smart)", "id": 13, "type": "check",
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
          "value": 1 << 13, "value_off": 0},
@@ -693,8 +704,9 @@ def fireshark_preset(variant="main"):
     ]
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
-    base = ["Difficulty", "Turbo Shot", "Lives", "Bonus Life",
-            "Allow Continue", "No Death/Stop Mode", "Demo Sounds"]
+    base = ["Difficulty", "Turbo Shot (smart)", "Lives",
+            "Bonus Life", "Allow Continue", "No Death/Stop Mode",
+            "Demo Sounds"]
     tail = ["Flip Screen", "Rotate screen", "Service Mode"]
     orders = {
         "main": (["Coin A", "Coin B"] + base +
@@ -1388,7 +1400,10 @@ def main():
          MRA_SAMESAME2,
          lambda: fireshark_preset("territory"), INPUT,
          "_alternatives/"),
-        ("Same! Same! Same! (1P)", "samesame.rom", "0x8055",
+        # MOD bit 3 (0x805d) flags the 1P set for the smart-
+        # Turbo red-weapon snoop: its player struct sits at a
+        # different RAM address (see truxton_adapter.v).
+        ("Same! Same! Same! (1P)", "samesame.rom", "0x805d",
          MRA_SAMESAME,
          lambda: fireshark_preset("cabinet"), INPUT,
          "_alternatives/"),
