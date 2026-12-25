@@ -1281,7 +1281,26 @@ INPUT_ZEROWING = {
     }
 }
 
+def check_input_mappings():
+    # Turbo Shot pulses joystick bit 4 only (truxton_turbo_gate,
+    # sim/tb_turbo_gate.v): bit 4 is input id 0 and must stay
+    # Shot on B in every game, with the second button (Bomb,
+    # Shot Direction, Shield) on id 1 / A, never pulsed
+    # (Syl, 2026-12-25).
+    for inp, second in ((INPUT, "Bomb"),
+                        (INPUT_HELLFIRE, "Shot Direction"),
+                        (INPUT_ZEROWING, "Shield")):
+        maps = inp["input"]["controllers"][0]["mappings"]
+        by_id = {m["id"]: m for m in maps}
+        if (by_id[0]["name"] != "Shot"
+                or by_id[0]["key"] != "pad_btn_b"
+                or by_id[1]["name"] != second
+                or by_id[1]["key"] != "pad_btn_a"):
+            sys.exit(f"input mapping must keep Shot on B (id 0) "
+                     f"and {second} on A (id 1): {maps}")
+
 def main():
+    check_input_mappings()
     ap = argparse.ArgumentParser()
     ap.add_argument("--rbf", required=True)
     ap.add_argument("--icon", required=True)

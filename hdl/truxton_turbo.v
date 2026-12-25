@@ -67,6 +67,62 @@ endmodule
 
 /*
 
+Turbo Shot joystick gate (Syl, 2026-12-25).
+
+One instance per player. The pulse train above is applied to
+joystick bit 4 (Shot, button B) and to nothing else: bit 5
+(Bomb, Shot Direction in Hellfire, Shield in Zero Wing),
+directions, Coin and Start pass through bit-identical whether
+Turbo Shot is on or off, so holding the second button can
+never be pulsed by the turbo. Syl reported the turbo seemed
+to concern both action buttons; the top level already gated
+bit 4 only, and this module locks that in by construction,
+with sim/tb_turbo_gate.v proving bit 5 steady while bit 4
+pulses. Any repeat seen while holding Bomb / Direction /
+Shield with Turbo Shot Off is the arcade game's own
+hold behaviour, not this gate.
+
+en is the per-player enable: status bit 13, already ANDed
+with the Fire Shark smart suspension (red weapon) by the
+caller. osd_shown pauses the pulse train while the Pocket
+menu is open, as before.
+
+This file license is GNU GPLv3.
+You can read the whole license file at http://www.gnu.org/licenses/
+
+*/
+
+`default_nettype none
+
+module truxton_turbo_gate(
+    input  wire        clk,
+    input  wire        rst,
+    input  wire        frame_tick,
+    input  wire        en,
+    input  wire        osd_shown,
+    input  wire [15:0] joy_in,
+    output wire [15:0] joy_out
+);
+
+wire active;
+truxton_turbo u_turbo(
+    .clk        ( clk        ),
+    .rst        ( rst        ),
+    .frame_tick ( frame_tick ),
+    .held       ( en & joy_in[4] & ~osd_shown ),
+    .active     ( active     )
+);
+
+// Shot (bit 4) is the only bit the turbo may touch.
+assign joy_out = en ? { joy_in[15:5], joy_in[4] & active,
+                        joy_in[3:0] } : joy_in;
+
+endmodule
+
+`default_nettype wire
+
+/*
+
 Fire Shark red-weapon detector for smart Turbo Shot
 (Syl, 2026-12-25).
 

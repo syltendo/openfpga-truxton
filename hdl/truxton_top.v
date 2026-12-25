@@ -441,25 +441,28 @@ reg  vbl_z;
 wire frame_tick = vbl & ~vbl_z;
 always @(posedge clk_sys) vbl_z <= game_reset ? 1'b0 : vbl;
 
-wire turbo_a, turbo_b;
-truxton_turbo u_turbo_a(
+// The gate pulses joystick bit 4 (Shot) only; bit 5 (Bomb,
+// Shot Direction, Shield) and every other bit pass through
+// untouched (Syl, 2026-12-25; sim/tb_turbo_gate.v).
+wire [15:0] joy0_core, joy1_core;
+truxton_turbo_gate u_turbo_a(
     .clk        ( clk_sys    ),
     .rst        ( game_reset ),
     .frame_tick ( frame_tick ),
-    .held       ( turbo_en_a & joy0[4] & ~osd_shown ),
-    .active     ( turbo_a    )
+    .en         ( turbo_en_a ),
+    .osd_shown  ( osd_shown  ),
+    .joy_in     ( joy0       ),
+    .joy_out    ( joy0_core  )
 );
-truxton_turbo u_turbo_b(
+truxton_turbo_gate u_turbo_b(
     .clk        ( clk_sys    ),
     .rst        ( game_reset ),
     .frame_tick ( frame_tick ),
-    .held       ( turbo_en_b & joy1[4] & ~osd_shown ),
-    .active     ( turbo_b    )
+    .en         ( turbo_en_b ),
+    .osd_shown  ( osd_shown  ),
+    .joy_in     ( joy1       ),
+    .joy_out    ( joy1_core  )
 );
-wire [15:0] joy0_core = turbo_en_a ?
-    { joy0[15:5], joy0[4] & turbo_a, joy0[3:0] } : joy0;
-wire [15:0] joy1_core = turbo_en_b ?
-    { joy1[15:5], joy1[4] & turbo_b, joy1[3:0] } : joy1;
 
 toaplan_v1 u_core(
     .clk_sys        ( clk_sys        ),
