@@ -119,6 +119,10 @@ def validate_interact_preset(preset, expected_order, composed,
                 names[diff[0]["defaultval"]] != marked[0]:
             sys.exit(f"Difficulty must label its default option: "
                      f"{names}")
+        # Uniform labels, no rank letters (Syl, 2026-12-25).
+        if names != ["Easy", "Normal (default)", "Hard",
+                     "Very Hard"]:
+            sys.exit(f"Difficulty labels must be uniform: {names}")
         ranks = []
         for n in names:
             low = n.lower()
@@ -386,9 +390,9 @@ def hellfire_preset():
                                 ("1 Coin/3 Credits", 0x40),
                                 ("1 Coin/4 Credits", 0x80),
                                 ("1 Coin/6 Credits", 0xC0)], 0),
-        # Official rank naming from the DIP sheet (A easy to D
-        # hardest, B factory), with the plain meaning alongside.
-        dip("Difficulty", 3, 0x300, [("A (Easy)", 0x100), ("B (Normal) (default)", 0x000), ("C (Hard)", 0x200), ("D (Very Hard)", 0x300)], 1),
+        # Uniform difficulty labels (Syl, 2026-12-25): plain
+        # words only, no DIP-sheet rank letters.
+        dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
         {"name": "Turbo Shot", "id": 13, "type": "check",
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
@@ -481,16 +485,8 @@ def zerowing_preset(variant="main"):
                                 ("1 Coin/2 Credits", 0x40),
                                 ("2 Coins/1 Credit", 0x80),
                                 ("2 Coins/3 Credits", 0xC0)], 0),
-        # Rank letters from the upstream MRA (B factory), with
-        # MAME's plain meanings alongside, as in Hellfire.
-        # Rank letters on the 2P set (B factory); the 1P set's
-        # MAME/upstream definitions use plain names only.
-        dip("Difficulty", 3, 0x300,
-            [("Easy", 0x100), ("Normal (default)", 0x000),
-             ("Hard", 0x200), ("Very Hard", 0x300)]
-            if variant == "1p" else
-            [("A (Easy)", 0x100), ("B (Normal) (default)", 0x000),
-             ("C (Hard)", 0x200), ("D (Very Hard)", 0x300)], 1),
+        # Uniform difficulty labels (Syl, 2026-12-25).
+        dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
         {"name": "Turbo Shot", "id": 13, "type": "check",
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
@@ -629,10 +625,9 @@ def fireshark_preset(variant="main"):
                  ("Fire Shark", 0x10000)], 0),
         ]
     variables += [
-        # Official DIP-sheet rank names (Syl, 2026-12-24: plain
-        # letters were not understandable): B Normal (factory),
-        # A Easy, C Difficult, D More Difficult.
-        dip("Difficulty", 3, 0x300, [("A (Easy)", 0x100), ("B (Normal) (default)", 0x000), ("C (Difficult)", 0x200), ("D (More Difficult)", 0x300)], 1),
+        # Uniform difficulty labels (Syl, 2026-12-25): plain
+        # words only, no DIP-sheet rank letters.
+        dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
         {"name": "Turbo Shot", "id": 13, "type": "check",
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
@@ -842,7 +837,7 @@ MRA_HELLFIRE = """<misterromdescription>
         <dip name="Demo Sounds" bits="3" ids="On,Off"/>
         <dip name="Coin A" bits="4,5" ids="1/1,2/1,3/1,4/1"/>
         <dip name="Coin B" bits="6,7" ids="1/2,1/3,1/4,1/6"/>
-        <dip name="Difficulty" bits="8,9" ids="B (default),A,C,D"/>
+        <dip name="Difficulty" bits="8,9" ids="Normal (default),Easy,Hard,Very Hard"/>
         <dip name="Bonus Life" bits="10,11" ids="70k 270k 200k+,100k 350k 250k+,100k Only,200k Only"/>
         <dip name="Lives" bits="12,13" ids="3,1,2,5"/>
         <dip name="No Hit" bits="14" ids="Off,On"/>
@@ -913,7 +908,7 @@ MRA_ZEROWING = """<misterromdescription>
         <dip name="Demo Sounds" bits="3" ids="On,Off"/>
         <dip name="Coin A" bits="4,5" ids="1/1,1/2,2/1,2/3"/>
         <dip name="Coin B" bits="6,7" ids="1/1,1/2,2/1,2/3"/>
-        <dip name="Difficulty" bits="8,9" ids="B (Normal) (default),A (Easy),C (Hard),D (Very Hard)"/>
+        <dip name="Difficulty" bits="8,9" ids="Normal (default),Easy,Hard,Very Hard"/>
         <dip name="Bonus Life" bits="10,11" ids="200k 700k 500k+,500k 1500k 1000k+,500k Only,None"/>
         <dip name="Lives" bits="12,13" ids="3,5,4,2"/>
         <dip name="No Death Mode" bits="14" ids="Off,On"/>
@@ -978,9 +973,6 @@ MRA_ZEROWING1 = (MRA_ZEROWING
              '<switches default="01,00,00,00,00,00,00,00">\n'
              '        <dip name="Cabinet" bits="0" '
              'ids="Cocktail,Upright"/>')
-    .replace('ids="B (Normal) (default),A (Easy),C (Hard),'
-             'D (Very Hard)"',
-             'ids="Normal (default),Easy,Hard,Very Hard"')
     .replace('<dip name="Region" bits="17" ids="USA,Europe"/>',
              '<dip name="Allow Continue" bits="15" '
              'ids="Yes,No"/>\n'
@@ -1017,7 +1009,7 @@ MRA_FIRESHARK = """<misterromdescription>
         <dip name="Advertise Sound" bits="3" ids="On,Off"/>
         <dip name="Coin A" bits="4,5" ids="1/1,2/1,3/1,4/1"/>
         <dip name="Coin B" bits="6,7" ids="1/2,1/3,1/4,1/6"/>
-        <dip name="Difficulty" bits="8,9" ids="B (Normal) (default),A (Easy),C (Difficult),D (More Difficult)"/>
+        <dip name="Difficulty" bits="8,9" ids="Normal (default),Easy,Hard,Very Hard"/>
         <dip name="Extend" bits="10,11" ids="70k/200k,50k/150k,100k,None"/>
         <dip name="Hero Counts" bits="12,13" ids="3,5,4,2"/>
         <dip name="No Death/Stop Mode" bits="14" ids="Off,On"/>
@@ -1114,7 +1106,7 @@ def fireshark_mra(name, setname, region, players, variant,
         <dip name="Screen Rotation" bits="1" ids="Off,On"/>
         <dip name="Test Mode" bits="2" ids="Off,On"/>
         <dip name="Advertise Sound" bits="3" ids="On,Off"/>
-        <dip name="Difficulty" bits="8,9" ids="B (Normal) (default),A (Easy),C (Difficult),D (More Difficult)"/>
+        <dip name="Difficulty" bits="8,9" ids="Normal (default),Easy,Hard,Very Hard"/>
         <dip name="Extend" bits="10,11" ids="70k/200k,50k/150k,100k,None"/>
         <dip name="Hero Counts" bits="12,13" ids="3,5,4,2"/>
         <dip name="No Death/Stop Mode" bits="14" ids="Off,On"/>
