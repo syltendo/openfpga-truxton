@@ -134,6 +134,15 @@ def validate_interact_preset(preset, expected_order, composed,
         if ranks != sorted(ranks):
             sys.exit(f"Difficulty options must run easiest to "
                      f"hardest: {names}")
+    # Uniform Invincibility label (Syl, 2026-12-25): the DSWB
+    # bit 14 debug switch is No Hit / No Death Mode /
+    # No Death/Stop Mode / Invulnerability depending on the
+    # source, same function everywhere.
+    for var in variables:
+        if var["name"] in ("No Hit", "No Death Mode",
+                           "No Death/Stop Mode", "Invulnerability"):
+            sys.exit(f"Invincibility label must be uniform: "
+                     f"{var['name']}")
     for var in variables:
         if var["type"] == "check" and "value_off" not in var:
             sys.exit(f"check {var['name']} missing value_off key")
@@ -320,7 +329,7 @@ def outzone_preset():
     # and defaults from MAME's outzone definitions and the upstream
     # MRA (defaults 00,00,00 = Japan). Differences: no Cabinet
     # (DSWA bit 0 unused), no Allow Continue / DIP Display (DSWB
-    # bit 14 is Invulnerability, bit 15 unused), Region is a 4-bit
+    # bit 14 is Invincibility, bit 15 unused), Region is a 4-bit
     # jumper with nine distinct regions (Japan repeats at 9-15,
     # offered once). The unused bits 0 and 15 are covered by the
     # Service Mode variable's mask so they cannot leak 1 from
@@ -345,7 +354,7 @@ def outzone_preset():
         dip("Bonus Life", 4, 0xC00,
             [("Every 300k", 0x000), ("200k and 500k", 0x400),
              ("300k Only", 0x800), ("None", 0xC00)], 0),
-        check("Invulnerability", 6, 14, 1 << 14, False),
+        check("Invincibility", 6, 14, 1 << 14, False),
         check("Demo Sounds", 7, 3, 0, True),
         # Region mask covers the whole TJUMP byte (unused jumper
         # bits forced 0); nine distinct regions, Japan once.
@@ -372,7 +381,7 @@ def outzone_preset():
     validate_interact_preset(
         preset,
         ["Coin A", "Coin B", "Difficulty", "Turbo Shot", "Lives",
-         "Bonus Life", "Invulnerability", "Demo Sounds", "Region",
+         "Bonus Life", "Invincibility", "Demo Sounds", "Region",
          "Flip Screen", "Rotate screen", "Service Mode"],
         0x000000)  # DSWA=00 DSWB=00 TJUMP=00 (Japan)
     return preset
@@ -426,9 +435,10 @@ def hellfire_preset():
         dip("Bonus Life", 4, 0xC00,
             [("70k 270k 200k+", 0x000), ("100k 350k 250k+", 0x400),
              ("100k Only", 0x800), ("200k Only", 0xC00)], 0),
-        # "No Hit" (DIP sheet / upstream MRA; MAME calls the same
-        # bit Invulnerability), DSWB bit 14, Off by default.
-        check("No Hit", 6, 14, 1 << 14, False),
+        # "No Hit" on the DIP sheet / upstream MRA, Invulnerability
+        # in MAME: same DSWB bit 14 debug switch as every other
+        # game, uniform label Invincibility (Syl, 2026-12-25).
+        check("Invincibility", 6, 14, 1 << 14, False),
         check("Demo Sounds", 7, 3, 0, True),
         # Region is TJUMP jumper bits 16 and 17 (values 0 Japan,
         # 1 USA, 2/3 Europe, per MAME); the mask covers the
@@ -452,7 +462,7 @@ def hellfire_preset():
     validate_interact_preset(
         preset,
         ["Coin A", "Coin B", "Difficulty", "Turbo Shot", "Lives",
-         "Bonus Life", "No Hit", "Demo Sounds", "Region",
+         "Bonus Life", "Invincibility", "Demo Sounds", "Region",
          "Flip Screen", "Service Mode"],
         0x000000,  # DSWA=00 DSWB=00 TJUMP=00 (Japan)
         rotate_default=None)  # horizontal: no Rotate screen entry
@@ -530,9 +540,10 @@ def zerowing_preset(variant="main"):
         # 1P set only: Allow Continue (DSWB bit 15, Yes default).
         *([check("Allow Continue", 12, 15, 0, True)]
           if variant == "1p" else []),
-        # "No Death Mode" in the upstream MRA (MAME calls the
-        # same bit Invulnerability), DSWB bit 14, Off by default.
-        check("No Death Mode", 6, 14, 1 << 14, False),
+        # "No Death Mode" in the upstream MRA, Invulnerability in
+        # MAME: same DSWB bit 14 debug switch, uniform label
+        # Invincibility (Syl, 2026-12-25).
+        check("Invincibility", 6, 14, 1 << 14, False),
         check("Demo Sounds", 7, 3, 0, True),
         # Region mask covers the whole TJUMP byte so the unused
         # jumper bits are forced to 0 instead of leaking 1.
@@ -568,7 +579,7 @@ def zerowing_preset(variant="main"):
             ["Coin A", "Coin B", "Difficulty", "Turbo Shot",
              "Disable Red Flash", "Lives", "Bonus Life",
              "Allow Continue",
-             "No Death Mode", "Demo Sounds", "Region", "Cabinet",
+             "Invincibility", "Demo Sounds", "Region", "Cabinet",
              "Flip Screen", "Service Mode"],
             0x000001,  # DSWA=01 DSWB=00 TJUMP=00 (Japan, Upright)
             rotate_default=None)
@@ -577,7 +588,7 @@ def zerowing_preset(variant="main"):
             preset,
             ["Coin A", "Coin B", "Difficulty", "Turbo Shot",
              "Disable Red Flash", "Lives", "Bonus Life",
-             "No Death Mode",
+             "Invincibility",
              "Demo Sounds", "Region", "Flip Screen",
              "Service Mode"],
             0x000000,  # DSWA=00 DSWB=00 TJUMP=00 (USA)
@@ -675,9 +686,10 @@ def fireshark_preset(variant="main"):
              ("100k", 0x800), ("None", 0xC00)], 0),
         # "Continue Play" in the upstream MRA.
         check("Allow Continue", 6, 15, 0, True),
-        # Upstream name kept: enables the P2-Start pause and
-        # debug combos on the real board.
-        check("No Death/Stop Mode", 12, 14, 1 << 14, False),
+        # "No Death/Stop Mode" upstream: same DSWB bit 14 debug
+        # switch, uniform label Invincibility (Syl, 2026-12-25);
+        # also enables the P2-Start pause and debug combos.
+        check("Invincibility", 12, 14, 1 << 14, False),
         # "Advertise Sound" in the upstream MRA.
         check("Demo Sounds", 7, 3, 0, True),
         # Region is TJUMP bits 17,18; the mask also covers the
@@ -705,7 +717,7 @@ def fireshark_preset(variant="main"):
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
     base = ["Difficulty", "Turbo Shot (smart)", "Lives",
-            "Bonus Life", "Allow Continue", "No Death/Stop Mode",
+            "Bonus Life", "Allow Continue", "Invincibility",
             "Demo Sounds"]
     tail = ["Flip Screen", "Rotate screen", "Service Mode"]
     orders = {
@@ -807,7 +819,7 @@ MRA_OUTZONE = """<misterromdescription>
         <dip name="Difficulty" bits="8,9" ids="Normal (default),Easy,Hard,Very Hard"/>
         <dip name="Bonus Life" bits="10,11" ids="Every 300k,200k and 500k,300k Only,None"/>
         <dip name="Lives" bits="12,13" ids="3,5,2,1"/>
-        <dip name="Invulnerability" bits="14" ids="Off,On"/>
+        <dip name="Invincibility" bits="14" ids="Off,On"/>
         <dip name="Region" bits="16,17,18,19" ids="Japan,USA,Europe,Hong Kong,Korea,Taiwan,Taiwan (Spacy),USA (Romstar),Hong Kong and China,Japan,Japan,Japan,Japan,Japan,Japan,Japan"/>
     </switches>
 
@@ -873,7 +885,7 @@ MRA_HELLFIRE = """<misterromdescription>
         <dip name="Difficulty" bits="8,9" ids="Normal (default),Easy,Hard,Very Hard"/>
         <dip name="Bonus Life" bits="10,11" ids="70k 270k 200k+,100k 350k 250k+,100k Only,200k Only"/>
         <dip name="Lives" bits="12,13" ids="3,1,2,5"/>
-        <dip name="No Hit" bits="14" ids="Off,On"/>
+        <dip name="Invincibility" bits="14" ids="Off,On"/>
         <dip name="Region" bits="16,17" ids="Japan,USA,Europe,Europe"/>
     </switches>
 
@@ -944,7 +956,7 @@ MRA_ZEROWING = """<misterromdescription>
         <dip name="Difficulty" bits="8,9" ids="Normal (default),Easy,Hard,Very Hard"/>
         <dip name="Bonus Life" bits="10,11" ids="200k 700k 500k+,500k 1500k 1000k+,500k Only,None"/>
         <dip name="Lives" bits="12,13" ids="3,5,4,2"/>
-        <dip name="No Death Mode" bits="14" ids="Off,On"/>
+        <dip name="Invincibility" bits="14" ids="Off,On"/>
         <dip name="Region" bits="17" ids="USA,Europe"/>
     </switches>
 
@@ -1045,7 +1057,7 @@ MRA_FIRESHARK = """<misterromdescription>
         <dip name="Difficulty" bits="8,9" ids="Normal (default),Easy,Hard,Very Hard"/>
         <dip name="Extend" bits="10,11" ids="70k/200k,50k/150k,100k,None"/>
         <dip name="Hero Counts" bits="12,13" ids="3,5,4,2"/>
-        <dip name="No Death/Stop Mode" bits="14" ids="Off,On"/>
+        <dip name="Invincibility" bits="14" ids="Off,On"/>
         <dip name="Continue Play" bits="15" ids="Yes,No"/>
         <dip name="Territory Notice" bits="16" ids="Yes,No"/>
         <dip name="Region" bits="17,18" ids="USA (Romstar),Europe,USA"/>
@@ -1138,7 +1150,7 @@ def fireshark_mra(name, setname, region, players, variant,
         <dip name="Difficulty" bits="8,9" ids="Normal (default),Easy,Hard,Very Hard"/>
         <dip name="Extend" bits="10,11" ids="70k/200k,50k/150k,100k,None"/>
         <dip name="Hero Counts" bits="12,13" ids="3,5,4,2"/>
-        <dip name="No Death/Stop Mode" bits="14" ids="Off,On"/>
+        <dip name="Invincibility" bits="14" ids="Off,On"/>
         <dip name="Continue Play" bits="15" ids="Yes,No"/>
         {extra}
     </switches>
