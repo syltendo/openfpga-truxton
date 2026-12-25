@@ -48,9 +48,13 @@ module toaplan_v1
     input  wire        disable_red_flash,
     // Truxton Invincibility (Syl, 2026-12-25): persistent status
     // bit 20; only pcb 4 uses it. Forces the Test Mode switch
-    // (DSWA bit 2) in game only, never at boot. See
+    // (DSWA bit 2) in a real game only, never at boot and never
+    // in the attract demo (which shares the in-game state).
+    // truxton_in_game reports that real-game state to the top
+    // level for the Start Stage auto-start. See
     // truxton_invincible.v.
     input  wire        truxton_invincible,
+    output wire        truxton_in_game,
     // Fire Shark smart Turbo Shot (Syl, 2026-12-25): fs_1p flags
     // the Same! Same! Same! 1P set (MOD bit 3, player struct at a
     // different RAM address); red_p1/red_p2 report the red
@@ -1600,9 +1604,16 @@ wire [15:0] start_music = (start_stage == 3'd1) ? 16'd2 :
                           (start_stage == 3'd4) ? 16'd3 : 16'd0;
 wire ram_word_wr = ram_cs & !cpu_rw & !cpu_lds_n & !cpu_uds_n;
 // Truxton Invincibility (Syl, 2026-12-25): snoop the same state
-// word the Start Stage arm watches; force Test Mode (DSWA bit 2)
-// only while in game, so a persistent On never boots into the
-// service menu and DIP Display stays a separate switch.
+// word the Start Stage arm watches, plus the flag word before
+// it. State 5 alone also covers the attract demo gameplay, and
+// forcing Test Mode through the demo dropped idle attract into
+// the service menu at the next attract re-init (Syl, hardware
+// 2026-12-25). The flag low byte 0x081cfd bit 7 is the demo
+// flag (attract init writes 0x0080/0x00a0 at 0x081cfc, a real
+// start writes 0x0002), so the force needs state 5 with the
+// demo flag clear. A persistent On then never boots into the
+// service menu, never forces the demo, and DIP Display stays
+// a separate switch.
 truxton_invincible u_truxton_invincible(
     .clk           ( clk_sys                  ),
     .rst           ( reset                    ),
@@ -1611,7 +1622,11 @@ truxton_invincible u_truxton_invincible(
     .state_wr      ( clk_10M && ram_word_wr &&
                      cpu_a[23:1] == 23'h040e7f ),
     .state_data    ( cpu_dout                 ),
-    .force_service ( invincible_force         )
+    .flag_wr       ( clk_10M && ram_cs && !cpu_rw && !cpu_lds_n &&
+                     cpu_a[23:1] == 23'h040e7e ),
+    .flag_data     ( cpu_dout[7:0]            ),
+    .force_service ( invincible_force         ),
+    .in_game_real  ( truxton_in_game          )
 );
 // Fire Shark red-weapon snoop for smart Turbo Shot (see the
 // fs_1p/red_p1/red_p2 ports above and fireshark_red in

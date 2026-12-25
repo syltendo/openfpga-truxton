@@ -40,13 +40,16 @@ hardware test pending.
 Truxton also has non-persistent **Start Stage** (1–5) and
 **Start Loop** (1–3) settings after Turbo Shot, simulation-proven
 2026-12-25 (Stage 3 / Loop 2); changing Stage or Loop reboots
-the game like a DIP change (stretched reset, truxton_reset),
-hardware retest pending. Truxton also has a persistent
+the game like a DIP change (stretched reset, truxton_reset) and
+then goes straight into the chosen stage, skipping the boot
+warning and title screen (truxton_autostart), hardware retest
+pending. Truxton also has a persistent
 **Invincibility** setting (Off by default, after Allow Continue),
 like the other games: it has no dedicated DIP switch (that bit
-is DIP Display), so it forces the Test Mode switch in game only,
-the game's no-death debug, never at boot where that switch
-would enter the service menu; toggling it does not reboot.
+is DIP Display), so it forces the Test Mode switch in a real
+game only, the game's no-death debug, never at boot and never
+in the attract demo, where that switch would enter the service
+menu; toggling it does not reboot.
 Service Mode and DIP Display share one **Service / DIP Display**
 list entry (Off / Service Mode / DIP Display / Both) so the menu
 stays within the 16-setting limit; they remain separate

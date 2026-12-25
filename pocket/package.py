@@ -216,8 +216,9 @@ def validate_interact_preset(preset, expected_order, composed,
         sys.exit("APF interact limit is 16 settings")
     # Truxton Invincibility (Syl, 2026-12-25): no dedicated DIP
     # (DSWB bit 6 is DIP Display), so it rides free status bit
-    # 20, persistent, Off by default, forcing Test Mode in game
-    # only (truxton_invincible). The other games' Invincibility
+    # 20, persistent, Off by default, forcing Test Mode in a
+    # real game only, never in the demo (truxton_invincible).
+    # The other games' Invincibility
     # is the DSWB bit 14 DIP check at 0xfa000000.
     inv = by_name.get("Invincibility")
     if inv is not None and inv["address"] == "0xfb000000":
@@ -276,10 +277,12 @@ def truxton_preset():
          "value": 1 << 13, "value_off": 0},
         # Start Stage / Start Loop (Syl, 2026-12-25): free status
         # bits, non-persistent like Salamander's, right after Turbo
-        # Shot. Stage starts one area before the stage-music area
-        # so the natural increment sets music/rank/scroll; Loop 2+
-        # also restores the capped rank. Attract and continue are
-        # untouched (see toaplan_v1.sv substitution block).
+        # Shot. Stage 2-5 start at their stage-music area with the
+        # stage music seeded; Loop 2+ also restores the capped
+        # rank. Changing Stage/Loop reboots and auto-starts into
+        # the chosen stage, skipping warning and title
+        # (truxton_autostart). Attract and continue are untouched
+        # (see toaplan_v1.sv substitution block).
         status_list("Start Stage", 14, 14, ["1", "2", "3", "4", "5"]),
         status_list("Start Loop", 15, 17, ["1", "2", "3"]),
         dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
@@ -292,11 +295,12 @@ def truxton_preset():
         # dedicated invulnerability DIP (DSWB bit 6 is DIP
         # Display, unlike the other games), so this persistent
         # status-bit-20 check forces the Test Mode switch
-        # (DSWA bit 2) in game only -- the game's no-death
-        # debug -- never at boot, where it would enter the
-        # service menu (truxton_invincible). Toggling it does
-        # not reboot. Same menu slot as the other games'
-        # Invincibility, after Bonus Life / Allow Continue.
+        # (DSWA bit 2) in a real game only -- the game's
+        # no-death debug -- never at boot and never in the
+        # attract demo, where it would enter the service menu
+        # (truxton_invincible). Toggling it does not reboot.
+        # Same menu slot as the other games' Invincibility,
+        # after Bonus Life / Allow Continue.
         {"name": "Invincibility", "id": 20, "type": "check",
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~(1 << 20)) & 0xFFFFFFFF), "defaultval": 0,

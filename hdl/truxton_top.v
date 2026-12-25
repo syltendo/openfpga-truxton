@@ -472,6 +472,32 @@ truxton_turbo_gate u_turbo_b(
     .joy_out    ( joy1_core  )
 );
 
+// Start Stage / Loop auto-start (Syl, 2026-12-25): changing
+// Stage/Loop reboots the game, and the reboot used to mean the
+// timed boot warning, the title screen, then coin+start by
+// hand. truxton_autostart injects Down (skips the warning, the
+// program polls the input mirrors in its wait loops), then
+// Coin A and repeated Start 1P pulses until a real game is
+// running (truxton_in_game from the core, demo excluded), so a
+// Stage change lands directly in the chosen stage. Only a
+// Stage/Loop change triggers it -- cold boot and DIP-change
+// reboots keep the original warning/title -- and never with
+// the Service Mode (dipsw bit 2) or DIP Display (bit 14) DIP
+// on, so injection cannot navigate the service menu.
+wire truxton_in_game;
+wire [15:0] autostart_inject;
+truxton_autostart u_autostart(
+    .clk        ( clk_sys         ),
+    .rst        ( game_reset      ),
+    .en         ( (pcb == 4'd4) && !dipsw[2] && !dipsw[14] ),
+    .stage_loop ( status[18:14]   ),
+    .frame_tick ( frame_tick      ),
+    .osd_shown  ( osd_shown       ),
+    .in_game    ( truxton_in_game ),
+    .inject     ( autostart_inject )
+);
+wire [15:0] joy0_final = joy0_core | autostart_inject;
+
 toaplan_v1 u_core(
     .clk_sys        ( clk_sys        ),
     .reset          ( game_reset     ),
@@ -489,8 +515,10 @@ toaplan_v1 u_core(
     // Truxton Invincibility: persistent status bit 20, right
     // after Disable Red Flash; toggling it does not reboot
     // (free status bit, like Turbo Shot) and it only forces
-    // Test Mode in game, never at boot (truxton_invincible).
+    // Test Mode in a real game, never at boot and never in
+    // the attract demo (truxton_invincible).
     .truxton_invincible ( status[20] ),
+    .truxton_in_game    ( truxton_in_game ),
     .fs_1p          ( samesame_1p    ),
     .red_p1         ( red_p1         ),
     .red_p2         ( red_p2         ),
@@ -499,7 +527,7 @@ toaplan_v1 u_core(
     .ioctl_addr     ( core_ioctl_addr ),
     .ioctl_dout     ( core_ioctl_dout ),
     .ioctl_index    ( core_ioctl_index ),
-    .joy0           ( joy0_core      ),
+    .joy0           ( joy0_final     ),
     .joy1           ( joy1_core      ),
     .sw0            ( sw0            ),
     .sw1            ( sw1            ),
