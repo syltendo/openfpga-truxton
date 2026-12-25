@@ -1,9 +1,14 @@
 `default_nettype none
 // Unit test for truxton_autostart: a Start Stage/Loop change
 // waits for reset release AND Pocket menu close, then injects
-// Down for 120 frames (warning skip with margin), Coin A at
-// 126/486/846, Start 1P every 30 frames from 136 until a real
-// game reports in_game or frame 960. A reset mid-sequence
+// Down for 240 frames (the warning poll is ~185 frame periods
+// after reset release on a warm reboot, not the bench's
+// post-CRTC frame ~68; 120 released Down before the poll and
+// the sequence sprayed coin/start through warning/title/demo
+// to frame 960 -- Syl's untouched-20 s crash, 2026-12-25),
+// Coin A at 246/426, Start 1P every 30 frames from 256 until
+// a real game reports in_game (honoured from frame 200, past
+// the RAM test) or the frame-600 give-up. A reset mid-sequence
 // restarts it (PocketOS menu-exit reset); Service/DIP Display
 // (en=0) cancels only once the menu closes with it still off;
 // cold boot injects nothing.
@@ -79,18 +84,19 @@ module tb_truxton_autostart;
         osd_shown = 0;
         repeat (2) @(negedge clk);
         check(DOWN, "down at menu close");
-        tick(119); check(DOWN, "down frame 119");
-        tick(1);   check(16'd0, "down released frame 120");
-        tick(5);   check(16'd0, "idle frame 125");
-        tick(1);   check(COIN, "coin frame 126");
-        tick(4);   check(COIN, "coin frame 130");
-        tick(1);   check(16'd0, "coin released frame 131");
-        tick(4);   check(16'd0, "idle frame 135");
-        tick(1);   check(START, "start frame 136");
-        tick(4);   check(START, "start frame 140");
-        tick(1);   check(16'd0, "start released frame 141");
-        tick(24);  check(16'd0, "idle frame 165");
-        tick(1);   check(START, "start repeat frame 166");
+        tick(185); check(DOWN, "down held at warning poll 185");
+        tick(54);  check(DOWN, "down frame 239");
+        tick(1);   check(16'd0, "down released frame 240");
+        tick(5);   check(16'd0, "idle frame 245");
+        tick(1);   check(COIN, "coin frame 246");
+        tick(4);   check(COIN, "coin frame 250");
+        tick(1);   check(16'd0, "coin released frame 251");
+        tick(4);   check(16'd0, "idle frame 255");
+        tick(1);   check(START, "start frame 256");
+        tick(4);   check(START, "start frame 260");
+        tick(1);   check(16'd0, "start released frame 261");
+        tick(24);  check(16'd0, "idle frame 285");
+        tick(1);   check(START, "start repeat frame 286");
 
         // Game starts: injection stops at once, stays stopped.
         in_game = 1;
@@ -109,7 +115,7 @@ module tb_truxton_autostart;
         rst = 0;
         repeat (2) @(negedge clk);
         check(DOWN, "down restarted after reset");
-        tick(119); check(DOWN, "down frame 119 after restart");
+        tick(239); check(DOWN, "down frame 239 after restart");
         tick(7);   check(COIN, "coin after restart");
 
         // Service DIP on in the same menu session: sequence
@@ -137,15 +143,16 @@ module tb_truxton_autostart;
         en = 1;
         tick(200); check(16'd0, "no stale trigger after en returns");
 
-        // No game ever starts: coin repeats at 486 and 846,
-        // Start keeps pulsing, give up after frame 960.
+        // No game ever starts: coin repeats once at 426,
+        // Start keeps pulsing, give up after frame 600 --
+        // bounded, so a missed warning leaves manual
+        // coin/start instead of spraying the demo/game.
         change_stage(5'b00101);
         check(DOWN, "down loop change");
-        tick(486); check(COIN, "coin repeat frame 486");
-        tick(360); check(COIN, "coin repeat frame 846");
-        tick(70);  check(START, "start frame 916");
-        tick(45);  check(16'd0, "gave up after 960");
-        tick(200); check(16'd0, "stays given up");
+        tick(426); check(COIN, "coin repeat frame 426");
+        tick(10);  check(START, "start frame 436");
+        tick(165); check(16'd0, "gave up after 600");
+        tick(400); check(16'd0, "stays given up, no late spray");
 
         // en low exactly at the change instant (menu-exit
         // interact rewrite transient): trigger must survive.
@@ -154,7 +161,7 @@ module tb_truxton_autostart;
         en = 1; osd_shown = 0;
         repeat (2) @(negedge clk);
         check(DOWN, "en glitch at change, sequence runs");
-        tick(140); in_game = 1;
+        tick(260); in_game = 1;
         repeat (2) @(negedge clk);
         check(16'd0, "en glitch case ends in game");
         in_game = 0;
@@ -168,18 +175,19 @@ module tb_truxton_autostart;
         en = 1;
         repeat (2) @(negedge clk);
         check(DOWN, "down resumes after en drop");
-        tick(120); in_game = 1;
+        tick(240); in_game = 1;
         repeat (2) @(negedge clk);
         in_game = 0;
 
-        // Spurious in_game during the Down phase: no cancel.
+        // Spurious in_game during the RAM test (its marching
+        // patterns write the snooped state/flag words): no
+        // cancel before frame 200; honoured from 200 on.
         change_stage(5'b00011);
         in_game = 1;
-        tick(10); check(DOWN, "early in_game ignored");
-        in_game = 0;
-        tick(130); in_game = 1;
+        tick(150); check(DOWN, "early in_game ignored");
+        tick(50);
         repeat (2) @(negedge clk);
-        check(16'd0, "late in_game stops");
+        check(16'd0, "in_game at 200 stops");
         in_game = 0;
 
         // Reset coincident with en drop: restart wins.
@@ -190,7 +198,7 @@ module tb_truxton_autostart;
         rst = 0; en = 1;
         repeat (2) @(negedge clk);
         check(DOWN, "reset restart beats en drop");
-        tick(140); in_game = 1;
+        tick(260); in_game = 1;
         repeat (2) @(negedge clk);
         in_game = 0;
 

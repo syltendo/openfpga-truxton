@@ -12,27 +12,35 @@
 // skips the warning -- holding P1 Down through boot is how
 // the simulation bench reaches the scheduler at frame ~71.
 //
-// First hardware version held Down for 72 frames from reset
-// release, then coin/start, giving up by frame ~348. Syl
-// still got the warning and title (2026-12-25): the margin
-// between the RAM test ending (~frame 68) and Down release
-// (frame 72) is only a few frames, and on hardware the reset
-// releases while the Pocket menu is still open with the CPUs
-// paused, so the frame alignment against the boot sequence
-// is not the bench's. This version is deliberately generous:
-//   frames   0-119  P1 Down held (warning skip, ~50 frames
-//                   of margin past the RAM test)
-//   frame  126      Coin A pulse (5 frames), repeated at
-//                   486 and 846 in case a pulse is eaten
-//   frames 136+     Start 1P pulse (5 frames) every 30
-//                   frames until a real game is running
-//                   (in_game, demo excluded) or frame 960.
-// If Down somehow misses the warning poll entirely, the
-// warning runs its ~640 frames, the later coin is credited
-// through the IRQ mirrors meanwhile, and a Start pulse after
-// it lands on the title -- slower, but still no manual
-// coin/start. Extra Start pulses during the attract demo
-// simply start the game from there.
+// Timing, corrected 2026-12-25 (Syl: Stage 2, untouched
+// 20 s, crash -- regression once the trigger latch below let
+// the sequence actually fire). The frame numbers quoted
+// above are bench frames, counted from the first vbl after
+// download, which only starts once the CRTC is programmed
+// ~118 frame periods into boot. On a warm reboot the CRTC
+// is already programmed, vbl ticks from reset release, and
+// the warning poll is ~185 frame periods after reset
+// release (224.75M clk_sys cycles at 1.215M cycles/frame in
+// the bench logs), not ~68. Holding Down for 72, then 120
+// frames therefore released it ~65 frames before the poll:
+// the warning ran in full, the frame-126 coin landed during
+// the RAM test, and Start pulses sprayed through the
+// warning, title and attract demo, with coin repeats at
+// 486/846, until the frame-960 give-up 16.7 s later --
+// inputs injected into the demo/running game long after
+// the stage change, which is the crash Syl hit untouched.
+// Now Down is held 240 frames (poll at ~185, ~55 frames of
+// margin, released before coin/start), Coin A pulses at
+// 246 (title state is up ~211, scheduler ~185 + 26) with
+// one repeat at 426, and Start 1P pulses every 30 frames
+// from 256. The give-up is frame 600: if the warning is
+// somehow still missed, the sequence stops and leaves the
+// original warning/title for a manual coin/start instead
+// of spraying inputs into the attract demo or a running
+// game for 16 s. in_game ends the sequence from frame 200
+// (past the RAM test, whose marching patterns write the
+// state/flag words the snoop watches; a real start cannot
+// happen before the title at ~211 anyway).
 //
 // Scope guards: only a Stage/Loop change triggers it (cold
 // boot and DIP-change reboots keep the original warning and
@@ -53,7 +61,7 @@
 // start, injection is gated by en immediately, but
 // cancellation needs en low for 60 frames after menu close,
 // reset restart outranks it, and in_game only ends the
-// sequence once the first Start window has passed.
+// sequence once the RAM test has passed (frame 200).
 // The sequence proper starts only once the stretched reset
 // has released AND the Pocket menu is closed, so the frame
 // count is aligned with the CPUs actually resuming. A reset
@@ -120,12 +128,12 @@ module truxton_autostart(
                 if (rst || stage_changed) begin
                     state  <= WAIT_RST;  // reset again: restart
                     en_bad <= 6'd0;
-                end else if (in_game && count >= 10'd136)
+                end else if (in_game && count >= 10'd200)
                     state <= IDLE;      // game started: done
                 else if (frame_tick && !osd_shown) begin
                     if (!en && en_bad >= 6'd59)
                         state <= IDLE;  // Service/DIP sustained
-                    else if (count >= 10'd960)
+                    else if (count >= 10'd600)
                         state <= IDLE;  // give up, leave attract
                     else begin
                         count  <= count + 10'd1;
@@ -142,15 +150,14 @@ module truxton_autostart(
     // Injection stops the instant en drops (no service-menu
     // navigation); only the cancellation waits out the grace.
     wire running = (state == RUN) && !osd_shown && en;
-    wire down  = running && (count < 10'd120);
+    wire down  = running && (count < 10'd240);
     wire coin  = running &&
-        ((count >= 10'd126 && count < 10'd131) ||
-         (count >= 10'd486 && count < 10'd491) ||
-         (count >= 10'd846 && count < 10'd851));
-    // Start pulses every 30 frames from 136 (136 mod 30 = 16,
+        ((count >= 10'd246 && count < 10'd251) ||
+         (count >= 10'd426 && count < 10'd431));
+    // Start pulses every 30 frames from 256 (256 mod 30 = 16,
     // so phase 16-20), tracked by the phase counter above --
     // no divider in the frame path.
-    wire start = running && (count >= 10'd136) &&
+    wire start = running && (count >= 10'd256) &&
                  (phase >= 5'd16) && (phase < 5'd21);
 
     assign inject = {5'b0, coin, 1'b0, start, 5'b0, down, 2'b0};
