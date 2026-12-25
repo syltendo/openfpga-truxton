@@ -80,7 +80,7 @@ def status_list(name, var_id, shift, options):
 
 
 def validate_interact_preset(preset, expected_order, composed,
-                             rotate_default=4):
+                             rotate_default=4, turbo=True):
     """Guard Syl's standing settings rules before packaging.
 
     No grey/disabled "Default" entry at the bottom of the settings
@@ -236,6 +236,9 @@ def validate_interact_preset(preset, expected_order, composed,
                 or inv["value_off"] != 0 or not inv["persist"]):
             sys.exit("Truxton Invincibility must be a persistent "
                      "status-bit-20 check, Off by default")
+    if not turbo and ("Turbo Shot" in by_name
+                      or "Turbo Shot (smart)" in by_name):
+        sys.exit("this game must not carry a Turbo Shot entry")
     covered = 0
     word = 0xFFFFFFFF  # PocketOS composition starts from all ones
     for var in variables:
@@ -910,6 +913,113 @@ def fireshark_preset(variant="main"):
     }
     order, composed = orders[variant]
     validate_interact_preset(preset, order, composed)
+    return preset
+
+
+def vimana_preset(region_default=2):
+    # Vimana (TP-019, pcb 6) is vertical like Fire Shark: MOD
+    # 0x8065, Flip Screen DSWA bit 1, Rotate screen ON. DSWB and
+    # TJUMP are wired inverted on the board; the preset values
+    # are the pre-inversion switch bytes, exactly as MAME's DIP
+    # definitions and the upstream MRA list them (the core
+    # inverts on Z80 read). Coinage is region-conditional like
+    # Hellfire (upstream MRA ids flatten both tables); labels are
+    # the Japan table. Region is the 4-bit TJUMP jumper (MAME
+    # mask 0x0f; the upstream MRA's bits="16,19" with 16 ids is
+    # shorthand) -- distinct regions offered once. Default
+    # Europe (TJUMP 02) for the World set per MAME, Japan (00)
+    # for the Japan alternative. Unused DSWA bit 0 covered by
+    # the Service Mode mask.
+    regions = [("Japan", 0x00000), ("USA", 0x10000),
+               ("Europe", 0x20000), ("Hong Kong", 0x30000),
+               ("Korea", 0x40000), ("Taiwan", 0x50000)]
+    variables = [
+        dip("Coin A", 1, 0x30, [("1 Coin/1 Credit", 0x00),
+                                ("2 Coins/1 Credit", 0x10),
+                                ("3 Coins/1 Credit", 0x20),
+                                ("4 Coins/1 Credit", 0x30)], 0),
+        dip("Coin B", 2, 0xC0, [("1 Coin/2 Credits", 0x00),
+                                ("1 Coin/3 Credits", 0x40),
+                                ("1 Coin/4 Credits", 0x80),
+                                ("1 Coin/6 Credits", 0xC0)], 0),
+        dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
+        {"name": "Turbo Shot", "id": 13, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfb000000",
+         "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
+         "value": 1 << 13, "value_off": 0},
+        dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
+                                 ("4", 0x2000), ("2", 0x3000)], 0),
+        dip("Bonus Life", 4, 0xC00,
+            [("70k/200k", 0x000), ("100k/250k", 0x400),
+             ("100k Only", 0x800), ("200k Only", 0xC00)], 0),
+        check("Allow Continue", 6, 15, 0, True),
+        check("Invincibility", 12, 14, 1 << 14, False),
+        check("Demo Sounds", 7, 3, 0, True),
+        dip("Region", 11, 0xFF0000, regions, region_default),
+        check("Flip Screen", 9, 1, 2, False),
+        {"name": "Rotate screen", "id": 0, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfb000000",
+         "mask": hex((~4) & 0xFFFFFFFF), "defaultval": 4, "value": 4,
+         "value_off": 0},
+        {"name": "Service Mode", "id": 10, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfa000000",
+         "mask": hex((~0x0005) & 0xFFFFFFFF),
+         "defaultval": 0, "value": 4, "value_off": 0},
+    ]
+    preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
+                           "messages": None}}
+    validate_interact_preset(
+        preset,
+        ["Coin A", "Coin B", "Difficulty", "Turbo Shot", "Lives",
+         "Bonus Life", "Allow Continue", "Invincibility",
+         "Demo Sounds", "Region", "Flip Screen", "Rotate screen",
+         "Service Mode"],
+        regions[region_default][1])
+    return preset
+
+
+def rallybike_preset():
+    # Rally Bike / Dash Yarou (TP-012, pcb 7) is horizontal:
+    # MOD 0x8070, no Rotate screen entry, and no Turbo Shot
+    # (button 0 is Accelerator; the top also gates turbo off
+    # for pcb 7). Table Type DSWA bit 0 defaults Upright (both
+    # players share one controller, turn-based). Territory is
+    # DSWB bits 12,13; DSWB bits 10,11 and the whole TJUMP byte
+    # are unused and covered by the Territory mask. Defaults
+    # follow the upstream MRA (DSWA=01, DSWB=00).
+    variables = [
+        dip("Coin A", 1, 0x30, [("1 Coin/1 Credit", 0x00),
+                                ("2 Coins/1 Credit", 0x10),
+                                ("3 Coins/1 Credit", 0x20),
+                                ("4 Coins/1 Credit", 0x30)], 0),
+        dip("Coin B", 2, 0xC0, [("1 Coin/2 Credits", 0x00),
+                                ("1 Coin/3 Credits", 0x40),
+                                ("1 Coin/4 Credits", 0x80),
+                                ("1 Coin/6 Credits", 0xC0)], 0),
+        dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
+        check("Allow Continue", 6, 15, 0, True),
+        check("DIP Display", 12, 14, 1 << 14, False),
+        check("Demo Sounds", 7, 3, 0, True),
+        dip("Territory", 11, 0xFF3C00,
+            [("Japan", 0x0000), ("USA", 0x1000),
+             ("Europe", 0x2000), ("USA-1", 0x3000)], 0),
+        dip("Cabinet", 8, 0x0001,
+            [("Cocktail", 0), ("Upright", 1)], 1),
+        check("Flip Screen", 9, 1, 2, False),
+        {"name": "Service Mode", "id": 10, "type": "check",
+         "enabled": True, "persist": True, "address": "0xfa000000",
+         "mask": hex((~0x0004) & 0xFFFFFFFF),
+         "defaultval": 0, "value": 4, "value_off": 0},
+    ]
+    preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
+                           "messages": None}}
+    validate_interact_preset(
+        preset,
+        ["Coin A", "Coin B", "Difficulty", "Allow Continue",
+         "DIP Display", "Demo Sounds", "Territory", "Cabinet",
+         "Flip Screen", "Service Mode"],
+        0x000001,  # DSWA=01 (Upright) DSWB=00 TJUMP=00
+        rotate_default=None, turbo=False)
     return preset
 
 
@@ -1601,6 +1711,160 @@ MRA_VIMANAJ = vimana_mra(
     [("vimanaj/tp-019_07.12h", "1efaea84", "01"),
      ("vimanaj/tp-019_08.12k", "e45b7def", "10")])
 
+def vimana_mra(name, setname, region, defaults, main_parts):
+    parts = "\n".join(
+        f'            <part name="{n}" crc="{c}" map="{m}"/>'
+        for n, c, m in main_parts)
+    return f"""<misterromdescription>
+    <name>{name}</name>
+    <setname>{setname}</setname>
+    <rbf>toaplan1</rbf>
+    <mameversion>0254</mameversion>
+    <year>1991</year>
+    <manufacturer>Toaplan</manufacturer>
+    <players>2</players>
+    <joystick>8-way</joystick>
+    <rotation>Vertical (CW)</rotation>
+    <region>{region}</region>
+
+    <switches default="{defaults}">
+        <dip name="Screen Rotation" bits="1" ids="Off,On"/>
+        <dip name="Test Mode" bits="2" ids="Off,On"/>
+        <dip name="Advertise Sound" bits="3" ids="On,Off"/>
+        <dip name="Coin A" bits="4,5" ids="1/1,2/1,1/2,3/1,2/1,4/1,2/3"/>
+        <dip name="Coin B" bits="6,7" ids="1/1,1/2,1/2,1/3,2/1,1/4,2/3,1/6"/>
+        <dip name="Difficulty" bits="8,9" ids="Normal (default),Easy,Hard,Very Hard"/>
+        <dip name="Extend" bits="10,11" ids="70k/200k,100k/250k,100k Only,200k Only"/>
+        <dip name="Hero Counts" bits="12,13" ids="3,5,4,2"/>
+        <dip name="Invincibility" bits="14" ids="Off,On"/>
+        <dip name="Continue Play" bits="15" ids="Yes,No"/>
+        <dip name="Region" bits="16,17,18,19" ids="Japan,USA,Europe,Hong Kong,Korea,Taiwan,Taiwan,USA,Hong Kong,Blank,Blank,Blank,Blank,Blank,Blank,Japan"/>
+    </switches>
+
+    <buttons names="Shot,Bomb,-,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
+
+    <rom index="1">
+        <part>06</part>
+    </rom>
+
+    <rom index="0" zip="vimana.zip" md5="None">
+        <!-- maincpu - starts at 0x0 -->
+        <interleave output="16">
+{parts}
+        </interleave>
+        <part repeat="0x40000"> FF</part>
+
+        <!-- gfx1 - starts at 0x80000 -->
+        <interleave output="32">
+            <part name="tp-019_rom6.24f" crc="2886878d" map="0001"/>
+            <part name="tp-019_rom5.22f" crc="61a63d7a" map="0010"/>
+            <part name="tp-019_rom4.20f" crc="b0515768" map="0100"/>
+            <part name="tp-019_rom3.18f" crc="0b539131" map="1000"/>
+        </interleave>
+        <part repeat="0x80000"> FF</part>
+
+        <!-- gfx2 - starts at 0x180000 -->
+        <interleave output="32">
+            <part name="tp-019_rom1.20a" crc="cdde26cd" map="0021"/>
+            <part name="tp-019_rom2.20b" crc="1dbfc118" map="2100"/>
+        </interleave>
+
+        <!-- audiocpu - starts at 0x280000 -->
+        <part name="hd647180_tp-019.4m" crc="41a97ebe"/>
+
+        <!-- Total 0x288000 bytes - 2592 kBytes -->
+    </rom>
+</misterromdescription>
+"""
+
+MRA_VIMANA = vimana_mra(
+    "Vimana (World, set 1)", "vimana", "World",
+    "00,00,02,00,00,00,00,00",
+    [("tp-019_07a.12h", "5a4bf73e", "01"),
+     ("tp-019-08a.12k", "03ba27e8", "10")])
+MRA_VIMANAJ = vimana_mra(
+    "Vimana (Japan)", "vimanaj", "Japan",
+    "00,00,00,00,00,00,00,00",
+    [("vimanaj/tp-019_07.12h", "1efaea84", "01"),
+     ("vimanaj/tp-019_08.12k", "e45b7def", "10")])
+MRA_VIMANAN = vimana_mra(
+    "Vimana (World, set 2)", "vimanan", "World",
+    "00,00,02,00,00,00,00,00",
+    [("vimanan/tp-019_07.12h", "78888ff2", "01"),
+     ("vimanan/tp-019_08.12k", "6cd2dc3c", "10")])
+
+MRA_RALLYBIKE = """<misterromdescription>
+    <name>Rally Bike / Dash Yarou</name>
+    <setname>rallybik</setname>
+    <rbf>toaplan1</rbf>
+    <mameversion>0254</mameversion>
+    <year>1988</year>
+    <manufacturer>Toaplan / Taito Corporation</manufacturer>
+    <players>2</players>
+    <joystick>8-way</joystick>
+    <rotation>Horizontal</rotation>
+    <region>Japan</region>
+
+    <switches default="01,00,00,00,00,00,00,00">
+        <dip name="Table Type" bits="0" ids="Cocktail,Upright"/>
+        <dip name="Screen Rotation" bits="1" ids="Off,On"/>
+        <dip name="Test Mode" bits="2" ids="Off,On"/>
+        <dip name="Advertise Sounds" bits="3" ids="On,Off"/>
+        <dip name="Coin A" bits="4,5" ids="1/1,2/1,1/2,3/1,2/1,4/1,2/3"/>
+        <dip name="Coin B" bits="6,7" ids="1/1,1/2,1/2,1/3,2/1,1/4,2/3,1/6"/>
+        <dip name="Difficulty" bits="8,9" ids="Normal (default),Easy,Hard,Very Hard"/>
+        <dip name="Territory" bits="12,13" ids="Japan,USA,Europe,USA-1"/>
+        <dip name="Dip-Switch Display" bits="14" ids="Off,On"/>
+        <dip name="Continue Play" bits="15" ids="Yes,No"/>
+    </switches>
+
+    <buttons names="Accelerator,Brake,-,-,P1 Start,P2 Start,Coin A,Coin B,Pause" default="B,A,X,Y,R,Start"/>
+
+    <rom index="1">
+        <part>07</part>
+    </rom>
+
+    <rom index="0" zip="rallybik.zip" md5="None">
+        <!-- maincpu - starts at 0x0 -->
+        <interleave output="16">
+            <part name="b45-02.rom" crc="383386d7" map="01"/>
+            <part name="b45-01.rom" crc="7602f6a7" map="10"/>
+        </interleave>
+        <part repeat="0x30000"> FF</part>
+        <interleave output="16">
+            <part name="b45-04.rom" crc="e9b005b1" map="01"/>
+            <part name="b45-03.rom" crc="555344ce" map="10"/>
+        </interleave>
+
+        <!-- gfx1 - starts at 0x80000 -->
+        <interleave output="32">
+            <part name="b45-09.bin" crc="1dc7b010" map="0001"/>
+            <part name="b45-08.bin" crc="fab661ba" map="0010"/>
+            <part name="b45-07.bin" crc="cd3748b4" map="0100"/>
+            <part name="b45-06.bin" crc="144b085c" map="1000"/>
+        </interleave>
+        <part repeat="0x80000"> FF</part>
+
+        <!-- scu sprite planes - starts at 0x180000. Interleaved
+             here (upstream va7deo rallybike keeps them sequential
+             into BRAM; this core fetches sprites from SDRAM, so
+             one 32-bit word must carry all four planes) -->
+        <interleave output="32">
+            <part name="b45-11.rom" crc="0d56e8bb" map="0001"/>
+            <part name="b45-10.rom" crc="dbb7c57e" map="0010"/>
+            <part name="b45-12.rom" crc="cf5aae4e" map="0100"/>
+            <part name="b45-13.rom" crc="1683b07c" map="1000"/>
+        </interleave>
+        <part repeat="0x40000"> FF</part>
+
+        <!-- audiocpu - starts at 0x200000 -->
+        <part name="b45-05.rom" crc="10814601"/>
+
+        <!-- Total 0x204000 bytes - 2064 kBytes -->
+    </rom>
+</misterromdescription>
+"""
+
 VIDEO = {
     "video": {
         "magic": "APF_VER_1",
@@ -1638,6 +1902,21 @@ INPUT = {
 # with the same physical mapping (button map 0xFFFF01 in every
 # instance: Shot on B, second button on A). Turbo Shot pulses
 # Shot only, never Direction or Shield.
+INPUT_RALLYBIKE = {
+    "input": {
+        "magic": "APF_VER_1",
+        "controllers": [{
+            "type": "default",
+            "mappings": [
+                {"id": 0, "name": "Accelerator", "key": "pad_btn_b"},
+                {"id": 1, "name": "Brake", "key": "pad_btn_a"},
+                {"id": 2, "name": "Coin", "key": "pad_btn_select"},
+                {"id": 3, "name": "Start", "key": "pad_btn_start"},
+            ],
+        }],
+    }
+}
+
 INPUT_HELLFIRE = {
     "input": {
         "magic": "APF_VER_1",
@@ -1746,10 +2025,10 @@ def main():
             "description": "Toaplan V1 arcade games (Truxton / "
                            "Tatsujin, Out Zone, Hellfire, Fire "
                            "Shark, Zero Wing, Demon's World, Vimana, "
-                           "with Zero Wing (1P), Same! Same! Same!, "
-                           "Korea, Demon's World set and Vimana "
-                           "(Japan) alternatives) "
-                           "for the "
+                           "Rally Bike, with Zero Wing (1P), "
+                           "Same! Same! Same!, Korea, Demon's "
+                           "World set and Vimana (Japan) "
+                           "alternatives) for the "
                            "Analogue "
                            "Pocket, a Pocket port of Erin Olafson's "
                            "(va7deo) MiSTer core, built on Jotego's "
@@ -1881,6 +2160,8 @@ def main():
          vimana_preset, INPUT, ""),
         ("Vimana (Japan)", "vimanaj.rom", "0x8065", MRA_VIMANAJ,
          lambda: vimana_preset(0), INPUT, "_alternatives/"),
+        ("Rally Bike - Dash Yarou", "rallybik.rom", "0x8070",
+         MRA_RALLYBIKE, rallybike_preset, INPUT_RALLYBIKE, ""),
     ]
     platform_json = {"platform": {"category": "Arcade Multi",
                                   "name": "Toaplan V1", "year": 1988,
@@ -1906,7 +2187,8 @@ def main():
         "demonwld4.rom, 2,134,016 bytes each (0x209000,\n"
         "including the TMS32010 DSP ROM), and Vimana\n"
         "vimana.rom and vimanaj.rom, 2,654,208 bytes each\n"
-        "(0x288000).\n"
+        "(0x288000), and Rally Bike rallybik.rom,\n"
+        "2,113,536 bytes (0x204000).\n"
         "No ROM is included in this package.\n")
     license_text = (
         "Toaplan V1 Pocket core -- prototype.\n\n"

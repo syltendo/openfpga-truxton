@@ -127,6 +127,8 @@ toaplan_v1 u_core
     .sw1(8'h00),
     .sw2(8'h01),
     .pcb(4'd8),
+`elsif PCB_ID
+    .sw0(`SW0), .sw1(`SW1), .sw2(`SW2), .pcb(`PCB_ID),
 `else
     .sw0(8'h01),
     .sw1(8'h00),

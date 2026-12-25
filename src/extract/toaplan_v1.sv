@@ -141,11 +141,15 @@ localparam pcb_out_zone      = 2;
 localparam pcb_hellfire      = 3;
 localparam pcb_truxton       = 4;
 localparam pcb_fire_shark    = 5;
-localparam pcb_vimana        = 6; // reserved
-localparam pcb_rally_bike    = 7; // reserved
+localparam pcb_vimana        = 6;
+localparam pcb_rally_bike    = 7;
 localparam pcb_demons_world  = 8;
 
 wire dw8 = (pcb == pcb_demons_world);
+wire is_rally = (pcb == pcb_rally_bike);
+wire [15:0] rb_sprite_ram_dout; // Rally Bike mapped sprite RAM
+wire [15:0] rb_attr_dout;
+wire [15:0] rb_buf_attr_dout;
 
 
 //<buttons names="Fire,Jump,Start,Coin,Pause" default="A,B,R,L,Start" />
@@ -499,9 +503,16 @@ always @ (posedge clk_sys) begin
             tile_palette_cs ?  tile_palette_cpu_dout :
             sprite_palette_cs ?  sprite_palette_cpu_dout :
             shared_ram_cs ? cpu_shared_dout :
+            sprite_ram_cs ? rb_sprite_ram_dout :
             tile_ofs_cs ? curr_tile_ofs :
             sprite_ofs_cs ? curr_sprite_ofs :
-            tile_attr_cs ? cpu_tile_dout_attr :
+            // Rally Bike tile-attr readback ORs in shifted copies
+            // of the palette bits (va7deo rallybike)
+            tile_attr_cs ? ( is_rally
+                ? ( cpu_tile_dout_attr |
+                    { 4'b0, cpu_tile_dout_attr[15:12],
+                      cpu_tile_dout_attr[5:4], 6'b0 } )
+                : cpu_tile_dout_attr ) :
             tile_num_cs ? cpu_tile_dout_num :
             sprite_0_cs ? sprite_0_dout :
             sprite_1_cs ? sprite_1_dout :
@@ -517,8 +528,8 @@ always @ (posedge clk_sys) begin
             // Fire Shark reads {15'b0,vbl} here, the other games {16{vbl}}
             frame_done_cs ? ( (pcb == pcb_fire_shark) ? { 15'b0, vbl } : { 16 { vbl } } ) : // get vblank state
             vblank_cs ? { 15'b0, vbl } :
-            int_en_cs ? 16'hffff :
-            16'd0;
+            int_en_cs ? ( is_rally ? { 15'b0, int_en } : 16'hffff ) :
+            ( is_rally ? 16'hffff : 16'd0 );
     end
 end
 
@@ -741,6 +752,7 @@ wire sprite_2_cs      = ( curr_sprite_ofs[1:0] == 2'b10 ) & sprite_cs;
 wire sprite_3_cs      = ( curr_sprite_ofs[1:0] == 2'b11 ) & sprite_cs;
 
 reg reset_z80_n;
+reg [7:0] rb_reset_counter; // Rally Bike Z80 reset pulse
 wire reset_z80_cs;
 wire sound_rom_1_cs   = ( MREQ_n == 0 && z80_addr <= 16'h7fff );
 // Fire Shark's and Vimana's sound CPU (HD647180) gets the
@@ -821,21 +833,28 @@ reg [15:0] crtc[4];
 
 always @ (posedge clk_sys) begin
     if ( reset == 1 ) begin
-        // Fire Shark resets with interrupts enabled (vimana); MOD
-        // is written before reset release, so pcb is stable here.
+        // Fire Shark and Vimana reset with interrupts enabled
+        // (va7deo vimana); MOD is written before reset release,
+        // so pcb is stable here.
         int_en <= (pcb == pcb_fire_shark || pcb == pcb_vimana);
-        // Demon's World resets the Z80 latch released; other boards
-        // keep the validated reset-low behaviour.
-        reset_z80_n <= dw8;
+        // Rally Bike's Z80 reset latch resets deasserted; a 68k
+        // write of 0 pulses it low for 0x3f clk_sys cycles
+        // (va7deo rallybike reset_counter)
+        reset_z80_n <= dw8 | is_rally; // Demon's World and Rally Bike reset released
+        rb_reset_counter <= 0;
         // vimana leaves sound_latch_set unreset; clearing it is
         // strictly safer and invisible once the first command is
         // written (deliberate deviation).
         sound_latch_set <= 0;
     end else begin
-        if ( pcb != 3 && pcb != 4 && !dw8 ) begin
-            // if the pcb uses the 68k reset pin to drive the reset line.
-            // Demon's World does not: its Z80 reset latch is written
-            // explicitly at 0xe00008.
+        if ( is_rally ) begin
+            if ( rb_reset_counter > 0 ) begin
+                rb_reset_counter <= rb_reset_counter - 1;
+            end else begin
+                reset_z80_n <= 1;
+            end
+        end else if ( pcb != 3 && pcb != 4 && !dw8 ) begin
+            // if the pcb uses the 68k reset pin to drive the reset line
             reset_z80_n <= cpu_reset_n_o;
         end
         // write asserted and rising cpu clock; withheld during a
@@ -880,8 +899,15 @@ always @ (posedge clk_sys) begin
                 inc_sprite_ofs <= 1;
             end
             if ( reset_z80_cs ) begin
-                // the pcb writes to a latch to control the reset
-                reset_z80_n <= cpu_dout[0];
+                if ( is_rally ) begin
+                    if ( cpu_dout == 0 ) begin
+                        reset_z80_n <= 0;
+                        rb_reset_counter <= 8'h3f;
+                    end
+                end else begin
+                    // the pcb writes to a latch to control the reset
+                    reset_z80_n <= cpu_dout[0];
+                end
             end
             if ( sound_latch_w_cs ) begin
                 // Fire Shark sound command from the 68k
@@ -1302,19 +1328,33 @@ wire [9:0] y_ofs_dx         = 257;
 wire [9:0] x_ofs_dx_flipped =  17 - { ~layer[1:0], 1'b0 };
 wire [9:0] y_ofs_dx_flipped = 255;
 
-// calculate scrolling
-wire [9:0] tile_x_unflipped = scroll_x_latch[layer[1:0]] + x_ofs_dx;
+// calculate scrolling (Rally Bike adds scroll_x_offset=30 and
+// uses its own flipped bases, va7deo rallybike)
+wire [9:0] tile_x_unflipped = scroll_x_latch[layer[1:0]] + x_ofs_dx
+                              + (is_rally ? 10'd30 : 10'd0);
 wire [9:0] tile_y_unflipped = scroll_y_latch[layer[1:0]] + y_ofs_dx + scroll_y_offset;
-wire [9:0] tile_x_flipped   = 319 + scroll_x_latch[layer[1:0]] + x_ofs_dx_flipped;
-wire [9:0] tile_y_flipped   = 239 + scroll_y_latch[layer[1:0]] + y_ofs_dx_flipped + scroll_y_offset;
+wire [9:0] tile_x_flipped   = is_rally
+    ? (scroll_x_latch[layer[1:0]] + x_ofs_dx_flipped + 10'd30 - 10'd112)
+    : (319 + scroll_x_latch[layer[1:0]] + x_ofs_dx_flipped);
+wire [9:0] tile_y_flipped   = is_rally
+    ? (scroll_y_latch[layer[1:0]] + y_ofs_dx_flipped + scroll_y_offset - 10'd40)
+    : (239 + scroll_y_latch[layer[1:0]] + y_ofs_dx_flipped + scroll_y_offset);
 
 // reverse tiles when flipped
 wire [9:0] curr_x = tile_flip ? tile_x_flipped - x :  tile_x_unflipped + x;
 wire [9:0] curr_y = tile_flip ? tile_y_flipped - y :  tile_y_unflipped + y;
 
 reg  [9:0] y;
-wire [9:0] y_flipped = ( sprite_flip ? (240 - y ) + scroll_y_offset : y + scroll_y_offset);
-wire [9:0] sprite_buf_x = sprite_flip ? 320 - (sprite_x + sprite_pos_x ) : sprite_x + sprite_pos_x;    // offset from left of frame
+// Rally Bike: no global sprite flip (per-sprite flip bits instead),
+// y is taken as-is and x folds tile_flip + per-sprite flip_x
+wire [9:0] y_flipped = is_rally ? y
+    : ( sprite_flip ? (240 - y ) + scroll_y_offset : y + scroll_y_offset);
+wire [9:0] sprite_buf_x = is_rally
+    ? ( {9'b0, tile_flip} + ( rb_sprite_flip_x
+          ? (rb_sprite_pos_x + ~sprite_x)
+          : (rb_sprite_pos_x + sprite_x) ) )
+    : ( sprite_flip ? 320 - (sprite_x + sprite_pos_x )
+                    : sprite_x + sprite_pos_x );
 
 reg [3:0] draw_state;
 reg [3:0] sprite_state;
@@ -1327,7 +1367,12 @@ assign tile_pix = { tile_data[7-curr_x[2:0]], tile_data[15-curr_x[2:0]], tile_da
 
 wire [2:0] sprite_bit = sprite_x[2:0];
 wire [3:0] sprite_pix;
-assign sprite_pix = { sprite_data[7-sprite_bit], sprite_data[15-sprite_bit], sprite_data[23-sprite_bit], sprite_data[31-sprite_bit] };
+// Rally Bike sprite bitplanes are bit-reversed vs the other games
+assign sprite_pix = is_rally
+    ? { sprite_data[~sprite_bit], sprite_data[8+~sprite_bit],
+        sprite_data[16+~sprite_bit], sprite_data[24+~sprite_bit] }
+    : { sprite_data[7-sprite_bit], sprite_data[15-sprite_bit],
+        sprite_data[23-sprite_bit], sprite_data[31-sprite_bit] };
 
 // two lines of buffer alternate
 reg  [9:0] tile_fb_addr_w;
@@ -1365,6 +1410,21 @@ wire [8:0] sprite_width     = { sprite_size_buf_dout[3:0], 3'b0 } /* synthesis k
 
 reg [7:0] sprite_buf_num;
 
+// Rally Bike sprite engine state (fixed 16x16 sprites, 512
+// entries in the mapped 4 KB attribute RAM, per-sprite flip)
+reg  [8:0] rb_sprite_num;
+reg [10:0] rb_sprite_index;
+reg  [5:0] rb_sprite_pal_addr;
+reg  [1:0] rb_sprite_priority;
+reg  [9:0] rb_sprite_pos_x;
+reg  [9:0] rb_sprite_pos_y;
+reg        rb_sprite_flip_x;
+reg        rb_sprite_flip_y;
+reg [10:0] rb_attr_addr;
+reg        rb_attr_w;
+reg [10:0] rb_buf_attr_addr;
+reg  [1:0] rb_copy_state;
+
 reg [1:0] vtotal_282_flag;
 
 always @ (posedge clk_sys) begin // Check System Vcount flag for 60Hz mode
@@ -1382,12 +1442,16 @@ always @ (posedge clk_sys) begin
         tile_rom_cs <= 0;
         tile_copy_state <= 0;
         sprite_copy_state <= 0;
+        rb_copy_state <= 0;
+        rb_sprite_flip_x <= 0;
+        rb_sprite_flip_y <= 0;
         tile_draw_state <= 0;
     end else begin
         // render sprites
         // triggered when the tile rendering starts
         if ( sprite_state == 0 && draw_state > 0 ) begin
             sprite_num <= 8'h00;
+            rb_sprite_num <= 9'h000;
             sprite_x <= 0;
             sprite_fb_w <= 1;
             sprite_state <= 1;
@@ -1406,12 +1470,21 @@ always @ (posedge clk_sys) begin
             end
         end else if ( sprite_state == 2 ) begin
             // sprite num is valid now
+            if ( is_rally ) rb_buf_attr_addr <= { rb_sprite_num, 2'b00 };
             sprite_state <= 3;
         end else if ( sprite_state == 3 ) begin
             // sprite attr valid now.
             // delay one more cycle to read sprite size
+            if ( is_rally ) rb_buf_attr_addr <= { rb_sprite_num, 2'b01 };
             sprite_state <= 4;
         end else if ( sprite_state == 4 ) begin
+            if ( is_rally ) begin
+                // Rally Bike attr word 0 (index) is valid now;
+                // pipeline words 1-3 through states 8-10
+                rb_buf_attr_addr <= { rb_sprite_num, 2'b10 };
+                rb_sprite_index <= rb_buf_attr_dout[10:0];
+                sprite_state <= 8;
+            end else begin
             // start loop
             sprite_rom_cs <= 0;
             sprite_fb_w <= 0;
@@ -1426,8 +1499,54 @@ always @ (posedge clk_sys) begin
             end else begin
                 sprite_state <= 15;
             end
+            end
+        end else if ( sprite_state == 8 ) begin
+            // Rally Bike attr word 1: palette/flip/priority
+            rb_buf_attr_addr <= { rb_sprite_num, 2'b11 };
+            rb_sprite_pal_addr <= rb_buf_attr_dout[5:0];
+            rb_sprite_flip_x   <= rb_buf_attr_dout[8];
+            rb_sprite_flip_y   <= rb_buf_attr_dout[9];
+            rb_sprite_priority <= rb_buf_attr_dout[11:10];
+            sprite_state <= 9;
+        end else if ( sprite_state == 9 ) begin
+            // Rally Bike attr word 2: x position
+            rb_sprite_pos_x <= rb_buf_attr_dout[15:7] - 10'd31;
+            sprite_state <= 10;
+        end else if ( sprite_state == 10 ) begin
+            // Rally Bike attr word 3: y position; 0x100 = hidden
+            rb_sprite_pos_y <= rb_buf_attr_dout[15:7] - 10'd16;
+            if ( rb_buf_attr_dout[15:7] == 9'h100 ) begin
+                if ( rb_sprite_num < 9'h1ff ) begin
+                    rb_sprite_num <= rb_sprite_num + 1;
+                    sprite_state <= 2;
+                end else begin
+                    sprite_state <= 15;
+                end
+            end else begin
+                sprite_state <= 11;
+            end
+        end else if ( sprite_state == 11 ) begin
+            // Rally Bike fixed 16x16 visibility check
+            sprite_rom_cs <= 0;
+            sprite_fb_w <= 0;
+            sprite_y <= y_flipped - rb_sprite_pos_y;
+            if ( ( $signed(y_flipped) >= $signed(rb_sprite_pos_y) ) &&
+                 $signed(y_flipped) < ( $signed(rb_sprite_pos_y) + 16 ) ) begin
+                sprite_state <= 5;
+            end else if ( rb_sprite_num < 9'h1ff ) begin
+                rb_sprite_num <= rb_sprite_num + 1;
+                sprite_state <= 2;
+            end else begin
+                sprite_state <= 15;
+            end
         end else if ( sprite_state == 5 ) begin
-            sprite_rom_addr <= { sprite_index, 3'b0 } + { sprite_x[8:3], 3'b0 } + ( sprite_y[8:3] * sprite_width ) + sprite_y[2:0];
+            if ( is_rally ) begin
+                sprite_rom_addr <= rb_sprite_flip_y
+                    ? { 2'b0, rb_sprite_index, ~sprite_y[3:0], sprite_x[3] }
+                    : { 2'b0, rb_sprite_index, sprite_y[3:0], sprite_x[3] };
+            end else begin
+                sprite_rom_addr <= { sprite_index, 3'b0 } + { sprite_x[8:3], 3'b0 } + ( sprite_y[8:3] * sprite_width ) + sprite_y[2:0];
+            end
             sprite_rom_cs <= 1;
             sprite_state <= 6;
         end else if ( sprite_state == 6 ) begin
@@ -1440,14 +1559,34 @@ always @ (posedge clk_sys) begin
             end
         end else if ( sprite_state == 7 ) begin
             sprite_fb_w <= 0;
+            if ( is_rally ) begin
+                // Rally Bike: 2-bit priority, >= wins
+                if ( sprite_pix > 0 &&
+                     {2'b0, rb_sprite_priority} >=
+                         sprite_priority_buf[sprite_buf_x] ) begin
+                    sprite_fb_din <= { 2'b11, rb_sprite_priority, 2'b00,
+                                       rb_sprite_pal_addr, sprite_pix };
+                    sprite_fb_addr_w <= { y[0], sprite_buf_x[8:0] };
+                    sprite_priority_buf[sprite_buf_x] <=
+                        {2'b0, rb_sprite_priority};
+                    sprite_fb_w <= 1;
+                end
+                if ( sprite_x < 15 ) begin
+                    sprite_x <= sprite_x + 1;
+                    if ( sprite_x[2:0] == 7 ) begin
+                        sprite_state <= 5;
+                    end
+                end else if ( rb_sprite_num < 9'h1ff ) begin
+                    rb_sprite_num <= rb_sprite_num + 1;
+                    sprite_x <= 0;
+                    sprite_state <= 2;
+                end else begin
+                    sprite_state <= 15; // done
+                end
+            end else begin
             // draw if pixel value not zero and priority >= previous sprite data
-//            if ( sprite_pix > 0 && sprite_priority_buf[sprite_buf_x] == 0 ) begin
-//            if ( sprite_pix != 0 && ( sprite_priority == 0 || sprite_priority >= sprite_priority_buf[sprite_buf_x] ) ) begin
             if ( sprite_pix != 0 ) begin
                 sprite_fb_din <= { 2'b11, sprite_priority, sprite_pal_addr, sprite_pix };
-//                if ( sprite_priority == 0 ) begin
-//                    sprite_priority_buf[sprite_buf_x] <= { 1'b1, sprite_priority };
-//                end else begin
                 sprite_fb_addr_w <= { y[0], 9'b0 } + sprite_buf_x;
                 sprite_priority_buf[sprite_buf_x] <= sprite_priority;
                 sprite_fb_w <= 1;
@@ -1467,10 +1606,11 @@ always @ (posedge clk_sys) begin
                 // tile state machine will reset sprite_state when line completes.
                 sprite_state <= 15; // done
             end
+            end
         end
         // copy tile ram and scroll info
         // not sure if this is needed. need to check to see when tile ram is updated.
-        if (  tile_copy_state == 0 && vc == 256  ) begin
+        if (  tile_copy_state == 0 && vc == (is_rally ? 240 : 256)  ) begin
             tile_copy_state <= 1;
         end else begin
             // copy scroll registers
@@ -1482,6 +1622,29 @@ always @ (posedge clk_sys) begin
             scroll_y_latch[1] <= scroll_y[1] - scroll_ofs_y;
             scroll_y_latch[2] <= scroll_y[2] - scroll_ofs_y;
             scroll_y_latch[3] <= scroll_y[3] - scroll_ofs_y;
+        end
+        // Rally Bike: copy mapped sprite RAM to buffer at vc 240
+        if ( is_rally ) begin
+            if ( rb_copy_state == 0 && vc == 240 ) begin
+                rb_copy_state <= 1;
+                rb_attr_w <= 0;
+                rb_attr_addr <= 11'h000;
+            end else if ( rb_copy_state == 1 ) begin
+                rb_attr_w <= 1;
+                rb_copy_state <= 2;
+            end else if ( rb_copy_state == 2 ) begin
+                rb_attr_addr <= rb_attr_addr + 1;
+                if ( rb_attr_addr == 11'h7ff ) begin
+                    rb_attr_w <= 0;
+                    rb_copy_state <= 3;
+                end else begin
+                    rb_copy_state <= 1;
+                end
+            end else if ( rb_copy_state == 3 ) begin
+                if ( vc > 240 ) begin
+                    rb_copy_state <= 0;
+                end
+            end
         end
         // copy sprite attr/size to buffer
         if (  sprite_copy_state == 0 && vc == 240  ) begin
@@ -1821,6 +1984,49 @@ dual_port_ram #(.LEN(256), .DATA_WIDTH(16)) sprite_ram_size_buf (
     .address_b ( sprite_size_addr ),
     .wren_b ( 0 ),
     .q_b ( sprite_size_buf_dout )
+);
+
+// Rally Bike mapped sprite attribute RAM (4 KB at 0x0c0000,
+// 512 sprites x 4 words) + frame copy buffer (va7deo rallybike;
+// sprite ROM itself stays in the SDRAM sprite segment, planes
+// interleaved in the ROM layout instead of upstream's BRAM)
+dual_port_ram #(.LEN(2048), .DATA_WIDTH(8)) rb_sprite_ram_l (
+    .clock_a ( clk_10M ),
+    .address_a ( cpu_a[11:1] ),
+    .wren_a ( sprite_ram_cs & !cpu_rw & !cpu_lds_n ),
+    .data_a ( cpu_dout[7:0] ),
+    .q_a ( rb_sprite_ram_dout[7:0] ),
+
+    .clock_b ( clk_sys ),
+    .address_b ( rb_attr_addr ),
+    .wren_b ( 0 ),
+    .q_b ( rb_attr_dout[7:0] )
+);
+
+dual_port_ram #(.LEN(2048), .DATA_WIDTH(8)) rb_sprite_ram_h (
+    .clock_a ( clk_10M ),
+    .address_a ( cpu_a[11:1] ),
+    .wren_a ( sprite_ram_cs & !cpu_rw & !cpu_uds_n ),
+    .data_a ( cpu_dout[15:8] ),
+    .q_a ( rb_sprite_ram_dout[15:8] ),
+
+    .clock_b ( clk_sys ),
+    .address_b ( rb_attr_addr ),
+    .wren_b ( 0 ),
+    .q_b ( rb_attr_dout[15:8] )
+);
+
+dual_port_ram #(.LEN(2048), .DATA_WIDTH(16)) rb_spritebuf_ram (
+    .clock_a ( clk_sys ),
+    .address_a ( rb_attr_addr ),
+    .wren_a ( rb_attr_w ),
+    .data_a ( rb_attr_dout ),
+    .q_a (  ),
+
+    .clock_b ( clk_sys ),
+    .address_b ( rb_buf_attr_addr ),
+    .wren_b ( 0 ),
+    .q_b ( rb_buf_attr_dout )
 );
 
 

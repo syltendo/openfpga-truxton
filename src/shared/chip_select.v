@@ -73,7 +73,7 @@ localparam pcb_hellfire      = 3;
 localparam pcb_truxton       = 4;
 localparam pcb_fire_shark    = 5;
 localparam pcb_vimana        = 6;
-localparam pcb_rally_bike    = 7; // reserved
+localparam pcb_rally_bike    = 7;
 localparam pcb_demons_world  = 8;
 
 function m68k_cs;
@@ -138,7 +138,7 @@ always @(*) begin
     z80_sound_done_cs    = 0;
 
     if (pcb == pcb_zero_wing || pcb == pcb_hellfire ||
-        pcb == pcb_demons_world) begin
+        pcb == pcb_demons_world || pcb == pcb_rally_bike) begin
         scroll_y_offset = 16;
     end else begin
         scroll_y_offset = 0;
@@ -187,6 +187,7 @@ always @(*) begin
             z80_sound0_cs     = z80_cs( 8'ha8 );
             z80_sound1_cs     = z80_cs( 8'ha9 );
 
+            sprite_ram_cs        = 0;
             m68k_p1_cs           = 0;
             m68k_p2_cs           = 0;
             m68k_dswa_cs         = 0;
@@ -228,6 +229,8 @@ always @(*) begin
             scroll_ofs_y_cs   = m68k_cs( 'h340002,  1 );
             fcu_flip_cs       = m68k_cs( 'h340006,  1 );
 
+            reset_z80_cs      = 0;
+
             z80_p1_cs         = z80_cs( 8'h14 );
             z80_p2_cs         = z80_cs( 8'h18 );
             z80_dswa_cs       = z80_cs( 8'h08 );
@@ -237,6 +240,7 @@ always @(*) begin
             z80_sound0_cs     = z80_cs( 8'h00 );
             z80_sound1_cs     = z80_cs( 8'h01 );
 
+            sprite_ram_cs        = 0;
             m68k_p1_cs           = 0;
             m68k_p2_cs           = 0;
             m68k_dswa_cs         = 0;
@@ -288,6 +292,7 @@ always @(*) begin
             z80_sound0_cs     = z80_cs( 8'h70 );
             z80_sound1_cs     = z80_cs( 8'h71 );
 
+            sprite_ram_cs        = 0;
             m68k_p1_cs           = 0;
             m68k_p2_cs           = 0;
             m68k_dswa_cs         = 0;
@@ -337,6 +342,7 @@ always @(*) begin
             z80_sound0_cs     = z80_cs( 8'h60 );
             z80_sound1_cs     = z80_cs( 8'h61 );
 
+            sprite_ram_cs        = 0;
             m68k_p1_cs           = 0;
             m68k_p2_cs           = 0;
             m68k_dswa_cs         = 0;
@@ -516,6 +522,64 @@ always @(*) begin
             z80_sound0_cs     = z80_cs( 8'h00 );
             z80_sound1_cs     = z80_cs( 8'h01 );
         end
+
+        // Rally Bike / Dash Yarou (TP-012, from va7deo's
+        // rallybike core): Truxton-like map, but sprite
+        // attributes are a directly mapped 4 KB RAM at 0x0c0000
+        // (no offset register, no frame_done/fcu regs), prog ROM
+        // window is 512 KB and the Z80 reset latch sits at
+        // 0x1c8000. Z80 ports identical to Truxton. Every output
+        // is assigned in this case.
+        pcb_rally_bike: begin
+            prog_rom_cs       = m68k_cs( 'h000000, 19 );
+            ram_cs            = m68k_cs( 'h080000, 14 );
+
+            sprite_ram_cs     = m68k_cs( 'h0c0000, 12 );
+            frame_done_cs     = 0;
+            sprite_ofs_cs     = 0;
+            sprite_cs         = 0;
+            sprite_size_cs    = 0;
+            fcu_flip_cs       = 0;
+
+            bcu_flip_cs       = m68k_cs( 'h100000,  1 );
+            tile_ofs_cs       = m68k_cs( 'h100002,  1 );
+            tile_attr_cs      = m68k_cs( 'h100004,  1 );
+            tile_num_cs       = m68k_cs( 'h100006,  1 );
+            scroll_cs         = m68k_cs( 'h100010,  4 );
+
+            vblank_cs         = m68k_cs( 'h140000,  1 );
+            int_en_cs         = m68k_cs( 'h140002,  1 );
+            crtc_cs           = m68k_cs( 'h140008,  3 );
+            tile_palette_cs   = m68k_cs( 'h144000, 11 );
+            sprite_palette_cs = m68k_cs( 'h146000, 11 );
+
+            shared_ram_cs     = m68k_cs( 'h180000, 12 );
+
+            scroll_ofs_x_cs   = m68k_cs( 'h1c0000,  1 );
+            scroll_ofs_y_cs   = m68k_cs( 'h1c0002,  1 );
+            reset_z80_cs      = m68k_cs( 'h1c8000,  1 );
+
+            m68k_p1_cs           = 0;
+            m68k_p2_cs           = 0;
+            m68k_dswa_cs         = 0;
+            m68k_dswb_cs         = 0;
+            m68k_system_cs       = 0;
+            m68k_tjump_cs        = 0;
+            sound_latch_w_cs     = 0;
+            z80_sound_status_cs  = 0;
+            z80_sound_latch_r_cs = 0;
+            z80_sound_done_cs    = 0;
+
+            z80_p1_cs         = z80_cs( 8'h00 );
+            z80_p2_cs         = z80_cs( 8'h10 );
+            z80_system_cs     = z80_cs( 8'h20 );
+            z80_dswa_cs       = z80_cs( 8'h40 );
+            z80_dswb_cs       = z80_cs( 8'h50 );
+            z80_sound0_cs     = z80_cs( 8'h60 );
+            z80_sound1_cs     = z80_cs( 8'h61 );
+            z80_tjump_cs      = z80_cs( 8'h70 );
+        end
+
 
         default:;
     endcase

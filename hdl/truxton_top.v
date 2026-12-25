@@ -442,10 +442,11 @@ truxton_reset u_reset(
 // fire suppression. Blue/green keep the pulse train, and it
 // resumes on the first frame tick after switching away from
 // red. The menu label is "Turbo Shot (smart)" on Fire Shark.
-// Demon's World (pcb 8) has no Turbo Shot setting (Syl,
+// Rally Bike (pcb 7) has no Shot: button 0 is Accelerator,
+// never pulse it. Demon's World (pcb 8) has no Turbo Shot setting (Syl,
 // 2026-12-25): its PCB Rapid Shot button covers it, and the
 // uncovered status bit leaks 1, so gate it off here.
-wire turbo_en = status[13] & (pcb != 4'd8);
+wire turbo_en = status[13] & (pcb != 4'd8) & (pcb != 4'd7);
 wire turbo_en_a = turbo_en & ~red_p1;
 wire turbo_en_b = turbo_en & ~red_p2;
 reg  vbl_z;

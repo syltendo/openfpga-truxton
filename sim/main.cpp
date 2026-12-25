@@ -23,15 +23,28 @@ static inline void fnv_bytes(uint64_t &h, const void *p, size_t n) {
     for (size_t i = 0; i < n; i++) { h ^= c[i]; h *= 1099511628211ULL; }
 }
 
+static int trace_on = -1;
+static uint64_t stat_shared=0, stat_palette=0, stat_bcu=0, stat_sprite=0,
+                stat_scrollofs=0, stat_rgb_nz=0, stat_aud_nz=0;
 extern "C" void dpi_log_bus(unsigned long long word) {
     uint64_t w = (uint64_t)word;
-    fwrite(&w, 8, 1, f_bus);
+    if (trace_on < 0) trace_on = getenv("TRACE") ? 1 : 0;
+    uint32_t a = (uint32_t)((w >> 35) & 0xffffff);
+    if (!((w >> 34) & 1)) {
+        if (a >= 0x440000 && a < 0x441000) stat_shared++;
+        else if (a >= 0x404000 && a < 0x408000) stat_palette++;
+        else if (a >= 0x4c0000 && a < 0x4c0020) stat_bcu++;
+        else if (a >= 0x0c0000 && a < 0x0c1000) stat_sprite++;
+        else if (a >= 0x080000 && a < 0x080010) stat_scrollofs++;
+    }
+    if (trace_on) fwrite(&w, 8, 1, f_bus);
     fnv_bytes(h_bus, &w, 8);
     n_bus++;
 }
 extern "C" void dpi_log_vid(unsigned long long word) {
     uint64_t w = (uint64_t)word;
-    fwrite(&w, 8, 1, f_vid);
+    if ((w >> 4) & 0xffffff) stat_rgb_nz++;
+    if (trace_on) fwrite(&w, 8, 1, f_vid);
     fnv_bytes(h_vid, &w, 8);
     n_vid++;
 }
@@ -43,7 +56,8 @@ extern "C" void dpi_log_frame(unsigned long long hash) {
 }
 extern "C" void dpi_log_aud(short val) {
     uint16_t w = (uint16_t)val;
-    fwrite(&w, 2, 1, f_aud);
+    if (val) stat_aud_nz++;
+    if (trace_on) fwrite(&w, 2, 1, f_aud);
     fnv_bytes(h_aud, &w, 2);
     n_aud++;
 }
@@ -106,6 +120,11 @@ int main(int argc, char **argv) {
            (unsigned long long)h_bus, (unsigned long long)h_vid,
            (unsigned long long)h_frm, (unsigned long long)h_aud);
     printf("STOPPED %s\n", stopped ? "COMPLETE" : "CAP");
+    printf("STATS shared=%llu palette=%llu bcu=%llu sprite=%llu scrollofs=%llu rgb_nz=%llu aud_nz=%llu\n",
+           (unsigned long long)stat_shared, (unsigned long long)stat_palette,
+           (unsigned long long)stat_bcu, (unsigned long long)stat_sprite,
+           (unsigned long long)stat_scrollofs, (unsigned long long)stat_rgb_nz,
+           (unsigned long long)stat_aud_nz);
     fclose(f_bus); fclose(f_vid); fclose(f_frm); fclose(f_aud);
     delete top;
     return stopped ? 0 : 2;

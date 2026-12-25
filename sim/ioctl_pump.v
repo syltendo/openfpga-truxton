@@ -20,7 +20,9 @@
 // extract bench it is the test-top net between controller and core).
 // Simulation only: on real hardware the adapter receives ack as a port.
 module ioctl_pump #(
-`ifdef DEMONSWORLD
+`ifdef ROM_BYTES_DEF
+    parameter ROM_BYTES   = `ROM_BYTES_DEF,
+`elsif DEMONSWORLD
     parameter ROM_BYTES   = 2134016,   // 0x209000 incl. DSP ROM
 `else
     parameter ROM_BYTES   = 2117632,   // 0x204000
@@ -38,7 +40,9 @@ module ioctl_pump #(
     wire sdram_ack = tb_parity.dut.sdram_ack;
 
     reg [7:0] rom [0:ROM_BYTES-1];
-`ifdef DEMONSWORLD
+`ifdef GAME_HEX
+    initial $readmemh("game.hex", rom);
+`elsif DEMONSWORLD
     initial $readmemh("demonwld.hex", rom);
 `else
     initial $readmemh("truxton.hex", rom);
