@@ -25,8 +25,10 @@ SDRAM read-data capture and the Pocket bridge CDC paths for this
 top's hierarchy, pipelining the single-channel audio gain stage,
 and advancing the SDRAM clock from -90° to -120°.
 `pocket/package.py` assembles a prototype package (core, instance,
-MRA, presets; no ROMs). The game pauses on a plain black screen
-while the Pocket menu is open, and a persistent **Turbo Shot**
+MRA, presets; no ROMs). The game pauses while the Pocket menu is
+open, with the frozen image dimmed to 25% brightness behind the
+menu (prototype 2026-12-25, hardware test pending), and a
+persistent **Turbo Shot**
 setting (Off by default, after Difficulty) pulses a held Shot one
 frame in five (~11.5 Hz); the second button (Bomb, or Shot
 Direction in Hellfire, Shield in Zero Wing) is never pulsed.

@@ -1380,9 +1380,9 @@ def main():
                            "Analogue "
                            "Pocket, a Pocket port of Erin Olafson's "
                            "(va7deo) MiSTer core, built on Jotego's "
-                           "jtframe framework. Prototype; pauses on "
-                           "a black screen while the Pocket menu is "
-                           "open.",
+                           "jtframe framework. Prototype; pauses "
+                           "with the game image dimmed while the "
+                           "Pocket menu is open.",
             "author": "syltendo",
             "url": "https://github.com/syltendo/openfpga-truxton",
             "version": VERSION, "date_release": DATE,

@@ -163,13 +163,21 @@ wire        pxl_cen, pxl2_cen;
 wire signed [15:0] audio_game;
 
 // Pocket-menu pause (Syl's standing rule for every core he develops:
-// pause while the Pocket menu is open, plain black background -- no
-// JT splash/logo/credits, no frozen game image -- resume on close).
+// pause while the Pocket menu is open, no JT splash/logo/credits,
+// resume on close). Prototype 2026-12-25 at Syl's request: instead
+// of plain black, the frozen game image stays visible behind the
+// menu at 25% brightness (pause_dim), to check whether PocketOS
+// shows it or renders the menu background opaque.
 // osd_shown is jtframe's inmenu host-command level. It freezes the
 // CPUs inside toaplan_v1 (pause_request) while video timing keeps
-// running for the scaler; RGB is gated to black and audio muted here.
+// running for the scaler; RGB is dimmed and audio muted here.
 wire        osd_shown;
-wire [23:0] rgb       = osd_shown ? 24'd0 : rgb_game;
+wire [23:0] rgb;
+pause_dim u_pause_dim(
+    .dim     ( osd_shown ),
+    .rgb_in  ( rgb_game  ),
+    .rgb_out ( rgb       )
+);
 wire signed [15:0] audio_out = osd_shown ? 16'sd0 : audio_game;
 
 wire [31:0] dipsw;
@@ -229,7 +237,7 @@ jtframe_pocket_base #(
     .pxl_cen      ( pxl_cen      ),
     .pxl2_cen     ( pxl2_cen     ),
     .sdram_init   ( pll_locked   ),   // skeleton tie (Jalon 3: real init state)
-    .osd_shown    ( osd_shown    ),   // Pocket menu open: pause + black
+    .osd_shown    ( osd_shown    ),   // Pocket menu open: pause + dim
     .core_mod     ( core_mod     ),
     .game_vol     (              ),
     .black_frame  ( 2'b00        ),
