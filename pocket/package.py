@@ -1955,7 +1955,7 @@ def main():
                            "black background while the Pocket "
                            "menu is open.",
             "author": "syltendo",
-            "url": "https://github.com/syltendo/openfpga-truxton",
+            "url": "https://github.com/syltendo/openfpga-toaplan-v1",
             "version": VERSION, "date_release": DATE,
         },
         "framework": {
@@ -2123,7 +2123,7 @@ def main():
         "framework. Third-party components keep their own\n"
         "licences (OPL2 LGPLv3+, T80 BSD-style, IKA32010\n"
         "BSD-2-Clause). Full licence text and notices:\n"
-        "https://github.com/syltendo/openfpga-truxton\n\n"
+        "https://github.com/syltendo/openfpga-toaplan-v1\n\n"
         "The platform image is by dyreschlock, used with his\n"
         "permission and credited to him; it is not covered by\n"
         "the licence above. No game ROMs are included.\n")
