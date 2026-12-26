@@ -2001,7 +2001,13 @@ def main():
     # Input preset (button names are per instance; the shared
     # core input.json keeps Shot/Bomb), subdirectory, button map
     games = [
-        ("Truxton - Tatsujin", "truxton.rom", "0x8045", MRA,
+        # Syl, 2026-12-26: "Truxton / Tatsujin" in the game
+        # menu. The menu label is the instance filename, and a
+        # real "/" would make a subfolder, so the filename uses
+        # U+2215 DIVISION SLASH (∕), which reads as a slash.
+        # Same for Rally Bike / Dash Yarou below. Hardware
+        # check pending: PocketOS font must render the glyph.
+        ("Truxton ∕ Tatsujin", "truxton.rom", "0x8045", MRA,
          truxton_preset, INPUT, ""),
         ("Out Zone", "outzone.rom", "0x8025", MRA_OUTZONE,
          outzone_preset, INPUT, ""),
@@ -2071,7 +2077,7 @@ def main():
         ("Vimana (Japan)", "vimanaj.rom", "0x8065", MRA_VIMANAJ,
          lambda: vimana_preset(0), INPUT_VIMANA, "_alternatives/",
          "0xFFF201"),
-        ("Rally Bike - Dash Yarou", "rallybik.rom", "0x8075",
+        ("Rally Bike ∕ Dash Yarou", "rallybik.rom", "0x8075",
          MRA_RALLYBIKE, rallybike_preset, INPUT_RALLYBIKE, ""),
     ]
     platform_json = {"platform": {"category": "Arcade Multi",
@@ -2151,6 +2157,23 @@ def main():
             hellfire_region.get("bits") != "16,17" or \
             hellfire_region.get("ids") != "Japan,USA,Europe,Europe":
         sys.exit("Hellfire MRA Region must use TJUMP bits 16,17")
+    # Slash menu names (Syl, 2026-12-26): U+2215 in instance,
+    # MRA and both preset filenames; the old " - " forms must
+    # not come back, and a real "/" must never appear inside a
+    # game name (it would silently become a subfolder).
+    for slash_name in ("Truxton ∕ Tatsujin",
+                       "Rally Bike ∕ Dash Yarou"):
+        for path in (f"Assets/{PLATFORM}/{CORE}/{slash_name}.json",
+                     f"Assets/{PLATFORM}/{CORE}/{slash_name}.mra",
+                     f"Presets/{CORE}/Input/{PLATFORM}/{CORE}/"
+                     f"{slash_name}.json",
+                     f"Presets/{CORE}/Interact/{PLATFORM}/{CORE}/"
+                     f"{slash_name}.json"):
+            if path not in files:
+                sys.exit(f"slash-named file missing: {path}")
+    for name in files:
+        if " - Tatsujin" in name or " - Dash Yarou" in name:
+            sys.exit(f"old dash game name in package: {name}")
     preset_sizes = []
     for name, blob in files.items():
         if "/Interact/" in name:
