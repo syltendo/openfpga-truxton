@@ -1,6 +1,6 @@
 # Toaplan V1 for Analogue Pocket
 
-This is my Analogue Pocket core for Toaplan's V1 arcade hardware. The first release plays seven of the games made for that board, each as its own entry in the Pocket library:
+This is my Analogue Pocket core for Toaplan's V1 arcade hardware. This core plays the eight games made for that board, each as its own entry in the Pocket library:
 
 - **Truxton / Tatsujin**
 - **Out Zone**
@@ -9,8 +9,7 @@ This is my Analogue Pocket core for Toaplan's V1 arcade hardware. The first rele
 - **Zero Wing**, with the 1P version in Alternatives
 - **Demon's World**, with Sets 2 to 5 in Alternatives
 - **Vimana**, with the Japanese version in Alternatives
-
-Rally Bike / Dash Yarou is not included in this first release.
+- **Rally Bike / Dash Yarou**
 
 ## Installing
 
@@ -31,10 +30,11 @@ Coin is on Select and Start is on Start in every game.
 | Zero Wing and Zero Wing (1P) | Shot | Shield | |
 | Demon's World and sets | Shot | Jump | Rapid Shot |
 | Vimana and Vimana (Japan) | Shot | Bomb | Rapid Shot |
+| Rally Bike / Dash Yarou | Accelerator | Brake | |
 
 ## Settings
 
-Each game has its own settings menu with the arcade DIP switches, named in plain words: coinage, Difficulty (Easy / Normal (default) / Hard / Very Hard), lives, bonus life, Region, cabinet, demo sounds, flip screen and service mode where the board has them. The vertical games (Truxton, Out Zone, Fire Shark and Vimana) also have **Rotate screen**, on by default so the picture is upright on the Pocket screen. Turn it off if you play docked on a physically rotated screen (TATE), and use Flip Screen to pick the rotation direction. There is no separate handheld/docked profile, so remember to turn Rotate screen back on afterwards.
+Each game has its own settings menu with the arcade DIP switches, named in plain words: coinage, Difficulty (Easy / Normal (default) / Hard / Very Hard), lives, bonus life, Region, cabinet, demo sounds, flip screen and service mode where the board has them. The vertical games (Truxton, Out Zone, Fire Shark, Vimana and Rally Bike) also have **Rotate screen**, on by default so the picture is upright on the Pocket screen. Turn it off if you play docked on a physically rotated screen (TATE), and use Flip Screen to pick the rotation direction. There is no separate handheld/docked profile, so remember to turn Rotate screen back on afterwards.
 
 A few additions of mine, all off by default:
 
@@ -44,13 +44,13 @@ A few additions of mine, all off by default:
 - **Invincibility** (every game): the board's no-death debug switch, under one clear name.
 - **Disable Red Flash** (Zero Wing and Zero Wing (1P)): removes the one-frame solid red flash the arcade game shows on every kill.
 
-Demon's World and Vimana have no Turbo Shot setting: Demon's World already had a native Rapid Shot button on the PCB, and in Vimana Shot is tap for the twin shot or hold to charge, so rapid fire is the separate X button in both games.
+Demon's World and Vimana have no Turbo Shot setting: Demon's World already had a native Rapid Shot button on the PCB, and in Vimana Shot is tap for the twin shot or hold to charge, so rapid fire is the separate X button in both games. Rally Bike has no Turbo Shot either: Accelerator and Brake are held buttons.
 
 The game pauses while the Pocket menu is open, on a plain black background, and resumes when you close it.
 
 ## Known limits
 
-This is a first release. I tested the games on my own Pocket, but not every alternative, region and setting through a full playthrough, and I can't guarantee everything works perfectly through every game.
+I tested the games on my own Pocket, but not every alternative, region and setting through a full playthrough, and I can't guarantee everything works perfectly through every game.
 
 ## Credits and licence
 

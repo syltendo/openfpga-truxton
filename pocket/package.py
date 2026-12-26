@@ -30,7 +30,7 @@ import zipfile
 
 PLATFORM = "toaplan1"
 CORE = "syltendo.Toaplan V1"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 DATE = "2026-12-26"
 
 
@@ -1943,8 +1943,9 @@ def main():
             "platform_ids": [PLATFORM], "shortname": "Toaplan V1",
             "description": "Toaplan V1 arcade games (Truxton / "
                            "Tatsujin, Out Zone, Hellfire, Fire "
-                           "Shark, Zero Wing, Demon's World and "
-                           "Vimana, with Zero Wing (1P), "
+                           "Shark, Zero Wing, Demon's World, "
+                           "Vimana and Rally Bike / "
+                           "Dash Yarou, with Zero Wing (1P), "
                            "Same! Same! Same!, Korea, Demon's "
                            "World set and Vimana (Japan) "
                            "alternatives) for the "
@@ -2085,9 +2086,12 @@ def main():
         ("Vimana (Japan)", "vimanaj.rom", "0x8065", MRA_VIMANAJ,
          lambda: vimana_preset(0), INPUT_VIMANA, "_alternatives/",
          "0xFFF201"),
-        # Rally Bike is deliberately omitted from v0.1.0
-        # (Syl, 2026-12-26): seven games for the first release,
-        # Rally Bike can follow once hardware-validated.
+        # Rally Bike (pcb 7, MOD 0x8075, vertical): omitted
+        # from v0.1.0 while its sprite colours were wrong on
+        # hardware; returns in this candidate with the sprite
+        # plane-order fix (Syl overnight 2026-12-26).
+        ("Rally Bike - Dash Yarou", "rallybik.rom", "0x8075",
+         MRA_RALLYBIKE, rallybike_preset, INPUT_RALLYBIKE, ""),
     ]
     platform_json = {"platform": {"category": "Arcade Multi",
                                   "name": "Toaplan V1", "year": 1988,
@@ -2113,7 +2117,8 @@ def main():
         "demonwld4.rom, 2,134,016 bytes each (0x209000,\n"
         "including the TMS32010 DSP ROM), and Vimana\n"
         "vimana.rom and vimanaj.rom, 2,654,208 bytes each\n"
-        "(0x288000).\n"
+        "(0x288000), and Rally Bike rallybik.rom, 2,113,536\n"
+        "bytes (0x204000).\n"
         "No ROM is included in this package.\n")
     license_text = (
         "Toaplan V1 Pocket core.\n\n"
@@ -2174,7 +2179,8 @@ def main():
     # SLASH does not render in the PocketOS font, so the
     # instance, MRA and both preset filenames use " - ";
     # the slash forms must not come back.
-    for dash_name in ("Truxton - Tatsujin",):
+    for dash_name in ("Truxton - Tatsujin",
+                      "Rally Bike - Dash Yarou"):
         for path in (f"Assets/{PLATFORM}/{CORE}/{dash_name}.json",
                      f"Assets/{PLATFORM}/{CORE}/{dash_name}.mra",
                      f"Presets/{CORE}/Input/{PLATFORM}/{CORE}/"
@@ -2186,8 +2192,6 @@ def main():
     for name in files:
         if "∕" in name:
             sys.exit(f"division slash in package filename: {name}")
-        if "Rally Bike" in name or "rallybik" in name:
-            sys.exit(f"Rally Bike must stay out of v0.1.0: {name}")
     preset_sizes = []
     for name, blob in files.items():
         if "/Interact/" in name:
