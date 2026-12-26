@@ -116,7 +116,8 @@ reg [15:0] joy0_r = 16'b0;
 reg [15:0] script_frames = 16'd0;
 reg script_vbl_z = 1'b0;
 wire script_done = u_core.zerowing_in_game |
-                   u_core.truxton_in_game;
+                   u_core.truxton_in_game |
+                   u_core.hellfire_in_game;
 always @(posedge clk_sys) begin
     if (core_reset) begin
         joy0_r <= 16'b0;
@@ -168,6 +169,7 @@ toaplan_v1 u_core
     .zw_1p(1'b0),
 `endif
     .zerowing_in_game(),
+    .hellfire_in_game(),
     .truxton_invincible(1'b0),
     .truxton_in_game(),
     .fs_1p(1'b0),

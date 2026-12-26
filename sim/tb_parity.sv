@@ -342,4 +342,26 @@ module tb_parity(
                      dut.u_core.zerowing_in_game);
     end
 `endif
+`ifdef HF_LOG
+    // Hellfire Start Stage bench (2026-12-26): log every RAM
+    // word write to flag/state/checkpoint/stage/loop/rank,
+    // with the frame count. Extract bench only.
+    always @(posedge CLK_50M) begin
+        if (t_done && dut.u_core.clk_10M && dut.u_core.ram_cs &&
+            !dut.u_core.cpu_rw && !dut.u_core.cpu_lds_n &&
+            !dut.u_core.cpu_uds_n &&
+            (dut.u_core.cpu_a == 24'h0425f4 ||
+             dut.u_core.cpu_a == 24'h0425f6 ||
+             dut.u_core.cpu_a == 24'h042656 ||
+             dut.u_core.cpu_a == 24'h042658 ||
+             dut.u_core.cpu_a == 24'h04265a ||
+             dut.u_core.cpu_a == 24'h04265c ||
+             dut.u_core.cpu_a == 24'h04265e))
+            $display("HF frame=%0d wr %h = %h subst=%b in_game=%b",
+                     frames_after_dl, dut.u_core.cpu_a,
+                     dut.u_core.cpu_dout,
+                     dut.u_core.hf_subst,
+                     dut.u_core.hellfire_in_game);
+    end
+`endif
 endmodule

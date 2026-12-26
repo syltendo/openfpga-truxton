@@ -209,7 +209,7 @@ def validate_interact_preset(preset, expected_order, composed,
             sys.exit("Disable Red Flash must be a persistent "
                      "status-bit-19 check, Off by default")
     # Start Stage / Start Loop (Truxton Syl 2026-12-25, Zero
-    # Wing 2026-12-26): status bits 16:14 / 18:17,
+    # Wing and Hellfire 2026-12-26): status bits 16:14 / 18:17,
     # non-persistent, Stage 1 / Loop 1 by default. Stage
     # names are exact and within the 23-character APF
     # list-option limit.
@@ -224,7 +224,9 @@ def validate_interact_preset(preset, expected_order, composed,
                 ["1 Natols", "2 Legrous", "3 Pleades",
                  "4 Aquese", "5 Submarine Tunnel",
                  "6 Barricade Zone", "7 Bellon",
-                 "8 Gerbarra"]):
+                 "8 Gerbarra"],
+                ["1 Hoggr", "2 Qat", "3 Syrinx", "4 Lodur",
+                 "5 Urd", "6 Pholus"]):
             sys.exit(f"Start Stage names must be exact: "
                      f"{stage_names}")
         if (stage["address"] != "0xfb000000" or stage["persist"]
@@ -501,6 +503,22 @@ def hellfire_preset():
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
          "value": 1 << 13, "value_off": 0},
+        # Start Stage / Start Loop (Syl, 2026-12-26): free
+        # status bits 16:14 / 18:17, non-persistent like
+        # Truxton's, right after Turbo Shot. Six stages with
+        # a separate loop word in the program; rank and music
+        # derive from the substituted words, so Loop 2/3 start
+        # at the played-through difficulty. Changing
+        # Stage/Loop reboots and auto-starts into the chosen
+        # stage (truxton_autostart); attract, continue and
+        # join are untouched (hellfire_stage). Stage names
+        # are the six planets' established names (Toaplan
+        # Wiki stage list; the arcade program shows only the
+        # stage number), numbered like Truxton's.
+        status_list("Start Stage", 14, 14,
+                    ["1 Hoggr", "2 Qat", "3 Syrinx", "4 Lodur",
+                     "5 Urd", "6 Pholus"]),
+        status_list("Start Loop", 15, 17, ["1", "2", "3"]),
         # Lives follow the upstream MRA / DIP sheet ("Player"
         # 3,1,2,5); MAME lists 3,5,4,2 for the same bits. The
         # default is 3 under both, so only the non-default labels
@@ -539,8 +557,9 @@ def hellfire_preset():
                            "messages": None}}
     validate_interact_preset(
         preset,
-        ["Coin A", "Coin B", "Difficulty", "Turbo Shot", "Lives",
-         "Bonus Life", "Invincibility", "Demo Sounds", "Region",
+        ["Coin A", "Coin B", "Difficulty", "Turbo Shot",
+         "Start Stage", "Start Loop", "Lives", "Bonus Life",
+         "Invincibility", "Demo Sounds", "Region",
          "Flip Screen", "Service Mode"],
         0x000000,  # DSWA=00 DSWB=00 TJUMP=00 (Japan)
         rotate_default=None)  # horizontal: no Rotate screen entry

@@ -54,6 +54,12 @@ module toaplan_v1
     // zerowing_stage.v.
     input  wire        zw_1p,
     output wire        zerowing_in_game,
+    // Hellfire Start Stage / Start Loop (Syl, 2026-12-26):
+    // same free status bits (stage 0-5 = Stage 1-6, loop
+    // 0-2 = Loop 1-3); hellfire_in_game reports a real game
+    // (demo excluded) for the auto-start. See
+    // hellfire_stage.v.
+    output wire        hellfire_in_game,
     // Truxton Invincibility (Syl, 2026-12-25): persistent status
     // bit 20; only pcb 4 uses it. Forces the Test Mode switch
     // (DSWA bit 2) in a real game only, never at boot and never
@@ -2303,7 +2309,30 @@ zerowing_stage u_zerowing_stage(
     .subst_data    ( zw_subst_data            ),
     .in_game       ( zerowing_in_game         )
 );
-wire [15:0] ram_data_in = zw_subst ? zw_subst_data :
+// Hellfire Start Stage / Start Loop (Syl, 2026-12-26): the
+// stage and loop words are substituted in the new-game
+// handler only; attract, continue and join are untouched,
+// and rank/music derive from the substituted words in the
+// program itself. See hellfire_stage.v.
+wire hf_subst;
+wire [15:0] hf_subst_data;
+hellfire_stage u_hellfire_stage(
+    .clk           ( clk_sys                  ),
+    .rst           ( reset                    ),
+    .en            ( pcb == pcb_hellfire      ),
+    .stage         ( start_stage              ),
+    .loop_sel      ( start_loop               ),
+    .cpu_cen       ( clk_10M                  ),
+    .ram_wr        ( ram_cs & !cpu_rw & !cpu_lds_n ),
+    .ram_word_wr   ( ram_word_wr              ),
+    .cpu_a         ( cpu_a[23:1]              ),
+    .cpu_dout      ( cpu_dout                 ),
+    .subst         ( hf_subst                 ),
+    .subst_data    ( hf_subst_data            ),
+    .in_game       ( hellfire_in_game         )
+);
+wire [15:0] ram_data_in = hf_subst ? hf_subst_data :
+                          zw_subst ? zw_subst_data :
                           stage_subst ? start_area :
                           intro_subst ? 16'd0 :
                           launch_subst ? 16'h0001 : cpu_dout;

@@ -413,15 +413,15 @@ truxton_adapter u_adapter(
 // machine and be missed by the CPU (hardware 2026-12-25: Lives
 // change with Start Stage 2 crashed instead of rebooting).
 // Stretching to 8192 cycles makes it atomic. Start Stage / Loop
-// changes (status[18:14], Truxton pcb 4 and Zero Wing pcb 0)
-// trigger the same
+// changes (status[18:14], Truxton pcb 4, Zero Wing pcb 0
+// and Hellfire pcb 3) trigger the same
 // stretched reset, since free status bits never reset via
 // PocketOS and changing Stage alone appeared to do nothing.
 truxton_reset u_reset(
     .clk        ( clk_sys        ),
     .req        ( game_reset_raw ),
     .stage_loop ( status[18:14]  ),
-    .stage_en   ( pcb == 4'd4 || pcb == 4'd0 ),
+    .stage_en   ( pcb == 4'd4 || pcb == 4'd0 || pcb == 4'd3 ),
     .reset      ( game_reset     )
 );
 
@@ -529,17 +529,20 @@ truxton_turbo_gate u_turbo_b(
 // the reset and this sequence; its bit 14 is Invincibility,
 // not DIP Display, so it does not gate the injection, and
 // zerowing_in_game (demo excluded) ends the sequence.
-wire truxton_in_game, zerowing_in_game;
+// Hellfire (pcb 3, Syl 2026-12-26) likewise; its bit 14 is
+// Invincibility too, and hellfire_in_game ends the sequence.
+wire truxton_in_game, zerowing_in_game, hellfire_in_game;
 wire [15:0] autostart_inject;
 truxton_autostart u_autostart(
     .clk        ( clk_sys         ),
     .rst        ( game_reset      ),
-    .pcb_en     ( pcb == 4'd4 || pcb == 4'd0 ),
+    .pcb_en     ( pcb == 4'd4 || pcb == 4'd0 || pcb == 4'd3 ),
     .en         ( !dipsw[2] && (pcb != 4'd4 || !dipsw[14]) ),
     .stage_loop ( status[18:14]   ),
     .frame_tick ( frame_tick      ),
     .osd_shown  ( osd_shown       ),
-    .in_game    ( truxton_in_game | zerowing_in_game ),
+    .in_game    ( truxton_in_game | zerowing_in_game |
+                  hellfire_in_game ),
     .inject     ( autostart_inject )
 );
 wire [15:0] joy0_final = joy0_core | autostart_inject;
@@ -560,6 +563,7 @@ toaplan_v1 u_core(
     .disable_red_flash ( status[19]  ),
     .zw_1p          ( zw_1p          ),
     .zerowing_in_game ( zerowing_in_game ),
+    .hellfire_in_game ( hellfire_in_game ),
     // Truxton Invincibility: persistent status bit 20, right
     // after Disable Red Flash; toggling it does not reboot
     // (free status bit, like Turbo Shot) and it only forces
