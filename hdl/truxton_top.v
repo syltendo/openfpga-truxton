@@ -162,23 +162,30 @@ wire        hbl, vbl, hsync, vsync;
 wire        pxl_cen, pxl2_cen;
 wire signed [15:0] audio_game;
 
-// Pocket-menu pause (Syl's standing rule for every core he develops:
-// pause while the Pocket menu is open, no JT splash/logo/credits,
-// resume on close). Prototype 2026-12-25 at Syl's request: instead
-// of plain black, the frozen game image stays visible behind the
-// menu at 25% brightness (pause_dim), to check whether PocketOS
-// shows it or renders the menu background opaque.
-// osd_shown is jtframe's inmenu host-command level. It freezes the
-// CPUs inside toaplan_v1 (pause_request) while video timing keeps
-// running for the scaler; RGB is dimmed and audio muted here.
+// Two pauses (Syl, 2026-12-26), consistent with Gradius and
+// Salamander. Pocket-menu pause is the standing rule for every
+// core he develops: pause while the Pocket menu is open on a
+// plain black background, no JT splash/logo/credits, resume on
+// close (the 25% dim prototype of 2026-12-25 read as black
+// under the PocketOS overlay, so black is explicit again).
+// Button pause on R (toaplan_pause below): the game freezes
+// with the image visible at 75% brightness, audio muted, a
+// second R resumes at full brightness. osd_shown is jtframe's
+// inmenu host-command level; either pause freezes the CPUs
+// inside toaplan_v1 (pause_request) while video timing keeps
+// running for the scaler, and rotation is untouched, so
+// vertical games stay upright (or in TATE) while paused.
 wire        osd_shown;
+wire        btn_paused;
 wire [23:0] rgb;
 pause_dim u_pause_dim(
-    .dim     ( osd_shown ),
-    .rgb_in  ( rgb_game  ),
-    .rgb_out ( rgb       )
+    .menu    ( osd_shown  ),
+    .dim75   ( btn_paused ),
+    .rgb_in  ( rgb_game   ),
+    .rgb_out ( rgb        )
 );
-wire signed [15:0] audio_out = osd_shown ? 16'sd0 : audio_game;
+wire signed [15:0] audio_out =
+    (osd_shown | btn_paused) ? 16'sd0 : audio_game;
 
 wire [31:0] dipsw;
 wire [63:0] status;
@@ -439,6 +446,29 @@ truxton_reset u_reset(
     .reset      ( game_reset     )
 );
 
+// Button pause on R (Syl, 2026-12-26), every game and
+// alternative. Pause is a declared input (pad_trig_r) after
+// Coin/Start: id 4 in the two-button games, id 5 in Vimana
+// and Demon's World (Rapid Shot on X takes id 2 there), so
+// the button map routes R to joystick bit 8 or 9
+// respectively (0xF5FF01 / 0x5FF201 in pocket/package.py).
+// Either pad pauses (handheld, docked pad 2); R itself never
+// reaches the game (joy0/joy1 carry buttons in bits 7:4
+// only). A saved remap covering the older ids leaves the new
+// Pause id on its R default. Menu-open presses are ignored
+// and a reset clears the pause (toaplan_pause), so a
+// settings-change reboot from the menu boots running.
+wire pause_btn = (pcb == 4'd6 || pcb == 4'd8) ?
+    (joystick1[9] | joystick2[9]) :
+    (joystick1[8] | joystick2[8]);
+toaplan_pause u_pause(
+    .clk       ( clk_sys    ),
+    .rst       ( game_reset ),
+    .osd_shown ( osd_shown  ),
+    .btn       ( pause_btn  ),
+    .paused    ( btn_paused )
+);
+
 // Turbo Shot (Syl, 2026-12-24): status bit 13, a free bit of the
 // status word (0xfb000000, like Rotate screen on bit 2) so toggling
 // it does not reset the core the way a DIP-word change would.
@@ -490,14 +520,14 @@ truxton_turbo u_vimana_rapid_a(
     .clk        ( clk_sys    ),
     .rst        ( game_reset ),
     .frame_tick ( frame_tick ),
-    .held       ( (pcb == 4'd6) & joy0[6] & ~osd_shown ),
+    .held       ( (pcb == 4'd6) & joy0[6] & ~osd_shown & ~btn_paused ),
     .active     ( vimana_rapid_a )
 );
 truxton_turbo u_vimana_rapid_b(
     .clk        ( clk_sys    ),
     .rst        ( game_reset ),
     .frame_tick ( frame_tick ),
-    .held       ( (pcb == 4'd6) & joy1[6] & ~osd_shown ),
+    .held       ( (pcb == 4'd6) & joy1[6] & ~osd_shown & ~btn_paused ),
     .active     ( vimana_rapid_b )
 );
 wire [15:0] joy0_src = (pcb == 4'd6) ?
@@ -513,7 +543,7 @@ truxton_turbo_gate u_turbo_a(
     .rst        ( game_reset ),
     .frame_tick ( frame_tick ),
     .en         ( turbo_en_a ),
-    .osd_shown  ( osd_shown  ),
+    .osd_shown  ( osd_shown | btn_paused ),
     .joy_in     ( joy0_src   ),
     .joy_out    ( joy0_core  )
 );
@@ -522,7 +552,7 @@ truxton_turbo_gate u_turbo_b(
     .rst        ( game_reset ),
     .frame_tick ( frame_tick ),
     .en         ( turbo_en_b ),
-    .osd_shown  ( osd_shown  ),
+    .osd_shown  ( osd_shown | btn_paused ),
     .joy_in     ( joy1_src   ),
     .joy_out    ( joy1_core  )
 );
@@ -545,6 +575,10 @@ truxton_turbo_gate u_turbo_b(
 // zerowing_in_game (demo excluded) ends the sequence.
 // Hellfire (pcb 3, Syl 2026-12-26) likewise; its bit 14 is
 // Invincibility too, and hellfire_in_game ends the sequence.
+// Button pause freezes the sequence exactly like the menu
+// (osd_shown | btn_paused below): count held, injection off,
+// so pausing mid-autostart resumes the sequence where it
+// stopped instead of spraying coin/start into a frozen CPU.
 wire truxton_in_game, zerowing_in_game, hellfire_in_game;
 wire [15:0] autostart_inject;
 truxton_autostart u_autostart(
@@ -554,7 +588,7 @@ truxton_autostart u_autostart(
     .en         ( !dipsw[2] && (pcb != 4'd4 || !dipsw[14]) ),
     .stage_loop ( status[18:14]   ),
     .frame_tick ( frame_tick      ),
-    .osd_shown  ( osd_shown       ),
+    .osd_shown  ( osd_shown | btn_paused ),
     .in_game    ( truxton_in_game | zerowing_in_game |
                   hellfire_in_game ),
     .inject     ( autostart_inject )
@@ -568,7 +602,7 @@ wire [7:0] sw0_core = {sw0[7:2], flip_eff, sw0[0]};
 toaplan_v1 u_core(
     .clk_sys        ( clk_sys        ),
     .reset          ( game_reset     ),
-    .pause_request  ( osd_shown      ),
+    .pause_request  ( osd_shown | btn_paused ),
     // Truxton Start Stage / Start Loop: free status bits 16:14
     // (stage-1) and 18:17 (loop-1), non-persistent menu lists.
     // Changing them reboots via truxton_reset above (Syl,

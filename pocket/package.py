@@ -1922,6 +1922,7 @@ INPUT = {
                 {"id": 1, "name": "Bomb", "key": "pad_btn_a"},
                 {"id": 2, "name": "Coin", "key": "pad_btn_select"},
                 {"id": 3, "name": "Start", "key": "pad_btn_start"},
+                {"id": 4, "name": "Pause", "key": "pad_trig_r"},
             ],
         }],
     }
@@ -1930,8 +1931,8 @@ INPUT = {
 # The core input.json above is shared by every game (Shot/Bomb);
 # the per-instance Input preset carries Hellfire's and Zero
 # Wing's second button names, Shot Direction and Shield on A,
-# with the same physical mapping (button map 0xFFFF01 in every
-# instance: Shot on B, second button on A). Turbo Shot pulses
+# with the same physical mapping (button map 0xF5FF01 in every
+# instance: Shot on B, second button on A, Pause on R). Turbo Shot pulses
 # Shot only, never Direction or Shield.
 INPUT_RALLYBIKE = {
     "input": {
@@ -1943,6 +1944,7 @@ INPUT_RALLYBIKE = {
                 {"id": 1, "name": "Brake", "key": "pad_btn_a"},
                 {"id": 2, "name": "Coin", "key": "pad_btn_select"},
                 {"id": 3, "name": "Start", "key": "pad_btn_start"},
+                {"id": 4, "name": "Pause", "key": "pad_trig_r"},
             ],
         }],
     }
@@ -1958,6 +1960,7 @@ INPUT_HELLFIRE = {
                 {"id": 1, "name": "Shot Direction", "key": "pad_btn_a"},
                 {"id": 2, "name": "Coin", "key": "pad_btn_select"},
                 {"id": 3, "name": "Start", "key": "pad_btn_start"},
+                {"id": 4, "name": "Pause", "key": "pad_trig_r"},
             ],
         }],
     }
@@ -1974,6 +1977,7 @@ INPUT_ZEROWING = {
                 {"id": 1, "name": "Shield", "key": "pad_btn_a"},
                 {"id": 2, "name": "Coin", "key": "pad_btn_select"},
                 {"id": 3, "name": "Start", "key": "pad_btn_start"},
+                {"id": 4, "name": "Pause", "key": "pad_trig_r"},
             ],
         }],
     }
@@ -1993,13 +1997,14 @@ INPUT_VIMANA = {
                 {"id": 2, "name": "Rapid Shot", "key": "pad_btn_x"},
                 {"id": 3, "name": "Coin", "key": "pad_btn_select"},
                 {"id": 4, "name": "Start", "key": "pad_btn_start"},
+                {"id": 5, "name": "Pause", "key": "pad_trig_r"},
             ],
         }],
     }
 }
 
 # Demon's World has three action buttons: Shot on B, Jump on A,
-# Rapid Shot on X (button map 0xFFF201 in its instances). Coin and
+# Rapid Shot on X (button map 0x5FF201 in its instances). Coin and
 # Start keep ids 3/4 here so the third action button has id 2.
 INPUT_DEMONSWORLD = {
     "input": {
@@ -2012,6 +2017,7 @@ INPUT_DEMONSWORLD = {
                 {"id": 2, "name": "Rapid Shot", "key": "pad_btn_x"},
                 {"id": 3, "name": "Coin", "key": "pad_btn_select"},
                 {"id": 4, "name": "Start", "key": "pad_btn_start"},
+                {"id": 5, "name": "Pause", "key": "pad_trig_r"},
             ],
         }],
     }
@@ -2036,6 +2042,25 @@ def check_input_mappings():
                 or by_id[1]["key"] != "pad_btn_a"):
             sys.exit(f"input mapping must keep Shot on B (id 0) "
                      f"and {second} on A (id 1): {maps}")
+    # Pause on R in every game (Syl, 2026-12-26, like Gradius
+    # and Salamander): id 4 in the two-button games, id 5 in
+    # Vimana/Demon's World, routed by the button map nibble of
+    # the same index (0xF5FF01 / 0x5FF201) to joystick bit 8/9.
+    # Coin and Start must stay declared too, or PocketOS does
+    # not route docked pad 2 Select/Start (Bomberman lesson).
+    for inp, pause_id in ((INPUT, 4), (INPUT_RALLYBIKE, 4),
+                          (INPUT_HELLFIRE, 4), (INPUT_ZEROWING, 4),
+                          (INPUT_VIMANA, 5),
+                          (INPUT_DEMONSWORLD, 5)):
+        m = {x["id"]: x for x in
+             inp["input"]["controllers"][0]["mappings"]}
+        names = {x["name"]: x["key"] for x in m.values()}
+        if (m[pause_id]["name"] != "Pause"
+                or m[pause_id]["key"] != "pad_trig_r"
+                or names.get("Coin") != "pad_btn_select"
+                or names.get("Start") != "pad_btn_start"):
+            sys.exit(f"Pause must be on R (id {pause_id}) with "
+                     f"Coin/Start declared: {m}")
     for inp, game in ((INPUT_DEMONSWORLD, "Demon's World"),
                       (INPUT_VIMANA, "Vimana")):
         m = {x["id"]: x for x in
@@ -2096,7 +2121,8 @@ def main():
                            "(va7deo) MiSTer core, built on Jotego's "
                            "jtframe framework. Pauses on a plain "
                            "black background while the Pocket "
-                           "menu is open.",
+                           "menu is open, and R pauses the game "
+                           "on a slightly dimmed frozen image.",
             "author": "syltendo",
             "url": "https://github.com/syltendo/openfpga-toaplan-v1",
             "version": VERSION, "date_release": DATE,
@@ -2123,7 +2149,7 @@ def main():
          "nonvolatile": False},
     ]}}
 
-    def instance(rom, mod, button_map="0xFFFF01"):
+    def instance(rom, mod, button_map="0xF5FF01"):
         return {"instance": {
             "magic": "APF_VER_1",
             "variant_select": {"id": 0, "select": False},
@@ -2144,7 +2170,7 @@ def main():
                 # Button map: Shot on B, second button on A
                 # (Bomb, Shot Direction in Hellfire, Shield
                 # in Zero Wing, Jump in Demon's World, which
-                # adds Rapid Shot on X via 0xFFF201).
+                # adds Rapid Shot on X via 0x5FF201).
                 {"address": "0xfc000000", "data": button_map},
             ],
         }}
@@ -2206,31 +2232,31 @@ def main():
         ("Demon's World", "demonwld.rom", "0x8080",
          MRA_DEMONSWORLD,
          lambda: demonsworld_preset("set12"), INPUT_DEMONSWORLD,
-         "", "0xFFF201"),
+         "", "0x5FF201"),
         ("Demon's World (Set 2)", "demonwld1.rom", "0x8080",
          MRA_DEMONSWORLD1,
          lambda: demonsworld_preset("set12"), INPUT_DEMONSWORLD,
-         "_alternatives/", "0xFFF201"),
+         "_alternatives/", "0x5FF201"),
         ("Demon's World (Set 3)", "demonwld2.rom", "0x8080",
          MRA_DEMONSWORLD2,
          lambda: demonsworld_preset("set345"), INPUT_DEMONSWORLD,
-         "_alternatives/", "0xFFF201"),
+         "_alternatives/", "0x5FF201"),
         ("Demon's World (Set 4)", "demonwld3.rom", "0x8080",
          MRA_DEMONSWORLD3,
          lambda: demonsworld_preset("set345"), INPUT_DEMONSWORLD,
-         "_alternatives/", "0xFFF201"),
+         "_alternatives/", "0x5FF201"),
         ("Demon's World (Set 5)", "demonwld4.rom", "0x8080",
          MRA_DEMONSWORLD4,
          lambda: demonsworld_preset("set345"), INPUT_DEMONSWORLD,
-         "_alternatives/", "0xFFF201"),
+         "_alternatives/", "0x5FF201"),
         # Vimana (pcb 6, MOD 0x8065, vertical): World set 1
         # primary, Japan alternative; World set 2 is a
         # near-identical revision and stays out (curated).
         ("Vimana", "vimana.rom", "0x8065", MRA_VIMANA,
-         vimana_preset, INPUT_VIMANA, "", "0xFFF201"),
+         vimana_preset, INPUT_VIMANA, "", "0x5FF201"),
         ("Vimana (Japan)", "vimanaj.rom", "0x8065", MRA_VIMANAJ,
          lambda: vimana_preset(0), INPUT_VIMANA, "_alternatives/",
-         "0xFFF201"),
+         "0x5FF201"),
         # Rally Bike (pcb 7, MOD 0x8075, vertical): omitted
         # from v0.1.0 while its sprite colours were wrong on
         # hardware; returns in this candidate with the sprite
@@ -2296,7 +2322,7 @@ def main():
         files[f"Platforms/_images/{PLATFORM}.bin"] = platform_image
     for game in games:
         name, rom, mod, mra, preset_fn, input_preset, sub = game[:7]
-        button_map = game[7] if len(game) > 7 else "0xFFFF01"
+        button_map = game[7] if len(game) > 7 else "0xF5FF01"
         files[f"Assets/{PLATFORM}/{CORE}/{sub}{name}.json"] = \
             dumps(instance(rom, mod, button_map)).encode()
         files[f"Assets/{PLATFORM}/{CORE}/{sub}{name}.mra"] = \

@@ -47,7 +47,7 @@ A few additions of mine, all off by default:
 
 Demon's World and Vimana have no Turbo Shot setting: Demon's World already had a native Rapid Shot button on the PCB, and in Vimana Shot is tap for the twin shot or hold to charge, so rapid fire is the separate X button in both games. Rally Bike has no Turbo Shot either: Accelerator and Brake are held buttons.
 
-The game pauses while the Pocket menu is open, on a plain black background, and resumes when you close it.
+Pressing **R** pauses any game: the picture freezes, slightly dimmed, and the sound stops; pressing R again resumes. Either player's R works when docked. The game also pauses while the Pocket menu is open, on a plain black background, and resumes when you close it.
 
 ## Known limits
 
