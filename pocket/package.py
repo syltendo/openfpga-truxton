@@ -259,15 +259,17 @@ def validate_interact_preset(preset, expected_order, composed,
             sys.exit("Disable Red Flash must be a persistent "
                      "status-bit-19 check, Off by default")
     # Start Stage / Start Loop (Truxton Syl 2026-12-25, Zero
-    # Wing, Hellfire, Out Zone and Fire Shark 2026-12-26):
-    # status bits 16:14 / 18:17 (Fire Shark stage bit 3 on
-    # bit 24, ten stages),
+    # Wing, Hellfire, Out Zone, Fire Shark, Vimana and
+    # Demon's World 2026-12-26): status bits 16:14 / 18:17
+    # (Fire Shark and Demon's World stage bit 3 on bit 24,
+    # ten stages; Demon's World has no Start Loop -- no loop
+    # word or rank progression in its program),
     # non-persistent, Stage 1 / Loop 1 by default. Stage
     # names are exact and within the 23-character APF
     # list-option limit.
     if "Start Stage" in by_name:
         stage = by_name["Start Stage"]
-        loop = by_name["Start Loop"]
+        loop = by_name.get("Start Loop")
         stage_names = [o["name"] for o in stage["options"]]
         if stage_names not in (
                 ["1 Blue, Yellow, and Red", "2 Orchid and Purple",
@@ -289,7 +291,14 @@ def validate_interact_preset(preset, expected_order, composed,
                  "3 Operation C", "4 Operation D",
                  "5 Operation E", "6 Operation F",
                  "7 Operation G", "8 Operation H",
-                 "9 Operation I", "10 Operation J"]):
+                 "9 Operation I", "10 Operation J"],
+                # Vimana: six stages, no established stage
+                # names, plain numbers.
+                ["1", "2", "3", "4", "5", "6"],
+                # Demon's World: ten stages, no established
+                # stage names, plain numbers.
+                ["1", "2", "3", "4", "5", "6", "7", "8",
+                 "9", "10"]):
             sys.exit(f"Start Stage names must be exact: "
                      f"{stage_names}")
         # Fire Shark (10 stages) encodes stage bit 3 on free
@@ -310,7 +319,8 @@ def validate_interact_preset(preset, expected_order, composed,
             sys.exit("Start Stage must be a non-persistent status "
                      "bits 16:14 list (Fire Shark bit 3 on bit "
                      "24), default Stage 1")
-        if (loop["address"] != "0xfb000000" or loop["persist"]
+        if loop is not None and \
+                (loop["address"] != "0xfb000000" or loop["persist"]
                 or loop["defaultval"] != 0
                 or [o["name"] for o in loop["options"]] !=
                 ["1", "2", "3"]
@@ -931,6 +941,11 @@ def demonsworld_preset(variant="set12"):
         dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
         # No Turbo Shot here (Syl, 2026-12-25): the PCB's
         # native Rapid Shot button already covers it.
+        # Start Stage (Syl, 2026-12-26): ten stages, plain
+        # numbers (no established names), non-persistent;
+        # no Start Loop (no loop word/rank progression).
+        status_list("Start Stage", 14, 14,
+                    [str(i) for i in range(1, 11)], hi_bit=24),
         dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
                                  ("2", 0x2000), ("1", 0x3000)], 0),
         dip("Bonus Life", 4, 0xC00,
@@ -951,9 +966,9 @@ def demonsworld_preset(variant="set12"):
                            "messages": None}}
     validate_interact_preset(
         preset,
-        ["Coin A", "Coin B", "Difficulty", "Lives",
-         "Bonus Life", "Invincibility", "Demo Sounds", "Region",
-         "Flip Screen", "Service Mode"],
+        ["Coin A", "Coin B", "Difficulty", "Start Stage",
+         "Lives", "Bonus Life", "Invincibility", "Demo Sounds",
+         "Region", "Flip Screen", "Service Mode"],
         composed,
         rotate_default=None)
     return preset
@@ -1142,6 +1157,13 @@ def vimana_preset(region_default=2):
                                 ("1 Coin/4 Credits", 0x80),
                                 ("1 Coin/6 Credits", 0xC0)], 0),
         dip("Difficulty", 3, 0x300, [("Easy", 0x100), ("Normal (default)", 0x000), ("Hard", 0x200), ("Very Hard", 0x300)], 1),
+        # Start Stage / Start Loop (Syl, 2026-12-26): six
+        # stages, plain numbers (no established names),
+        # non-persistent, right after Difficulty where the
+        # siblings put Turbo Shot (Vimana has none).
+        status_list("Start Stage", 14, 14,
+                    [str(i) for i in range(1, 7)]),
+        status_list("Start Loop", 15, 17, ["1", "2", "3"]),
         dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
                                  ("4", 0x2000), ("2", 0x3000)], 0),
         dip("Bonus Life", 4, 0xC00,
@@ -1165,10 +1187,10 @@ def vimana_preset(region_default=2):
                            "messages": None}}
     validate_interact_preset(
         preset,
-        ["Coin A", "Coin B", "Difficulty", "Lives",
-         "Bonus Life", "Allow Continue", "Invincibility",
-         "Demo Sounds", "Region", "Flip Screen", "Rotate screen",
-         "Service Mode"],
+        ["Coin A", "Coin B", "Difficulty", "Start Stage",
+         "Start Loop", "Lives", "Bonus Life", "Allow Continue",
+         "Invincibility", "Demo Sounds", "Region",
+         "Flip Screen", "Rotate screen", "Service Mode"],
         regions[region_default][1], turbo=False)
     return preset
 
@@ -2391,8 +2413,10 @@ def main():
          lambda: fireshark_preset("territory"), INPUT,
          "_alternatives/"),
         # Demon's World (pcb 8, MOD 0x8080): Set 1 primary,
-        # Sets 2-5 alternatives. Set 6 is built in simulation
-        # research but not packaged until Syl curates it.
+        # Sets 2-5 alternatives (Sets 3-5 MOD 0x8088, bit 3
+        # flags their start-handler stores for Start Stage).
+        # Set 6 is built in simulation research but not
+        # packaged until Syl curates it.
         ("Demon's World", "demonwld.rom", "0x8080",
          MRA_DEMONSWORLD,
          lambda: demonsworld_preset("set12"), INPUT_DEMONSWORLD,
@@ -2401,15 +2425,15 @@ def main():
          MRA_DEMONSWORLD1,
          lambda: demonsworld_preset("set12"), INPUT_DEMONSWORLD,
          "_alternatives/", "0x5FF201"),
-        ("Demon's World (Set 3)", "demonwld2.rom", "0x8080",
+        ("Demon's World (Set 3)", "demonwld2.rom", "0x8088",
          MRA_DEMONSWORLD2,
          lambda: demonsworld_preset("set345"), INPUT_DEMONSWORLD,
          "_alternatives/", "0x5FF201"),
-        ("Demon's World (Set 4)", "demonwld3.rom", "0x8080",
+        ("Demon's World (Set 4)", "demonwld3.rom", "0x8088",
          MRA_DEMONSWORLD3,
          lambda: demonsworld_preset("set345"), INPUT_DEMONSWORLD,
          "_alternatives/", "0x5FF201"),
-        ("Demon's World (Set 5)", "demonwld4.rom", "0x8080",
+        ("Demon's World (Set 5)", "demonwld4.rom", "0x8088",
          MRA_DEMONSWORLD4,
          lambda: demonsworld_preset("set345"), INPUT_DEMONSWORLD,
          "_alternatives/", "0x5FF201"),

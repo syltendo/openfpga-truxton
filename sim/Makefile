@@ -60,6 +60,8 @@ EXTR_SRCS := $(REPO)/src/extract/opl2_pkg.sv $(SHARED) $(BENCH) \
 	$(REPO)/hdl/hellfire_stage.v \
 	$(REPO)/hdl/outzone_stage.v \
 	$(REPO)/hdl/fireshark_stage.v \
+	$(REPO)/hdl/vimana_stage.v \
+	$(REPO)/hdl/demonsworld_stage.v \
 	$(REPO)/hdl/truxton_invincible.v \
 	$(REPO)/hdl/truxton_weapon.v \
 	$(REPO)/hdl/truxton_autostart.v \

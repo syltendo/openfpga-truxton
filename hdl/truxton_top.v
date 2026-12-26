@@ -209,7 +209,7 @@ wire [15:0] core_ioctl_index;
 wire [15:0] joy0, joy1;
 wire [ 7:0] sw0, sw1, sw2;
 wire [ 3:0] pcb;
-wire        samesame_1p, zw_1p, hf_1p, turbo_suspend_p1,
+wire        samesame_1p, zw_1p, hf_1p, dw_345, turbo_suspend_p1,
             turbo_suspend_p2;
 wire        turbo_68k, swap_p1p2, scroll_debug, status19;
 wire [ 1:0] opl2_volume;
@@ -419,6 +419,7 @@ truxton_adapter u_adapter(
     .samesame_1p      ( samesame_1p      ),
     .zw_1p            ( zw_1p            ),
     .hf_1p            ( hf_1p            ),
+    .dw_345           ( dw_345           ),
     .turbo_68k        ( turbo_68k        ),
     .opl2_volume      ( opl2_volume      ),
     .swap_p1p2        ( swap_p1p2        ),
@@ -443,18 +444,20 @@ truxton_adapter u_adapter(
 // Fire Shark (pcb 5, Syl, 2026-12-26) has ten stages, one
 // more than the 3-bit field holds, so its stage bit 3 rides
 // free status bit 24 and joins the watched field as bit 5;
-// it is gated with pcb == 5 so the leaked 1 on games whose
+// it is gated with pcb == 5 (Demon's World pcb 8 likewise,
+// ten stages, Syl 2026-12-26) so the leaked 1 on games whose
 // presets do not cover bit 24 (every other game) can never
 // trigger a reset or an auto-start there. Changing Stage
 // 1 -> 9 changes only that bit, and it must still reboot.
-wire [5:0] stage_loop_watch = { (pcb == 4'd5) & status[24],
+wire [5:0] stage_loop_watch = { (pcb == 4'd5 || pcb == 4'd8) & status[24],
                                 status[18:14] };
 truxton_reset u_reset(
     .clk        ( clk_sys        ),
     .req        ( game_reset_raw ),
     .stage_loop ( stage_loop_watch ),
     .stage_en   ( pcb == 4'd4 || pcb == 4'd0 || pcb == 4'd3 ||
-                  pcb == 4'd2 || pcb == 4'd5 ),
+                  pcb == 4'd2 || pcb == 4'd5 || pcb == 4'd6 ||
+                  pcb == 4'd8 ),
     .reset      ( game_reset     )
 );
 
@@ -598,20 +601,23 @@ truxton_turbo_gate u_turbo_b(
 // so pausing mid-autostart resumes the sequence where it
 // stopped instead of spraying coin/start into a frozen CPU.
 wire truxton_in_game, zerowing_in_game, hellfire_in_game,
-     outzone_in_game, fireshark_in_game;
+     outzone_in_game, fireshark_in_game, vimana_in_game,
+     demonsworld_in_game;
 wire [15:0] autostart_inject;
 truxton_autostart u_autostart(
     .clk        ( clk_sys         ),
     .rst        ( game_reset      ),
     .pcb_en     ( pcb == 4'd4 || pcb == 4'd0 || pcb == 4'd3 ||
-                  pcb == 4'd2 || pcb == 4'd5 ),
+                  pcb == 4'd2 || pcb == 4'd5 || pcb == 4'd6 ||
+                  pcb == 4'd8 ),
     .en         ( !dipsw[2] && (pcb != 4'd4 || !dipsw[14]) ),
     .stage_loop ( stage_loop_watch ),
     .frame_tick ( frame_tick      ),
     .osd_shown  ( osd_shown | btn_paused ),
     .in_game    ( truxton_in_game | zerowing_in_game |
                   hellfire_in_game | outzone_in_game |
-                  fireshark_in_game ),
+                  fireshark_in_game | vimana_in_game |
+                  demonsworld_in_game ),
     .inject     ( autostart_inject )
 );
 wire [15:0] joy0_final = joy0_core | autostart_inject;
@@ -630,7 +636,7 @@ toaplan_v1 u_core(
     // status bit 24, gated to pcb 5 like the watch field
     // above. Changing them reboots via truxton_reset (Syl,
     // 2026-12-25: Stage alone must not appear to do nothing).
-    .start_stage    ( { (pcb == 4'd5) & status[24],
+    .start_stage    ( { (pcb == 4'd5 || pcb == 4'd8) & status[24],
                         status[16:14] } ),
     .start_loop     ( status[18:17]  ),
     // Zero Wing Disable Red Flash: persistent status bit 19,
@@ -643,6 +649,9 @@ toaplan_v1 u_core(
     .hellfire_in_game ( hellfire_in_game ),
     .outzone_in_game ( outzone_in_game ),
     .fireshark_in_game ( fireshark_in_game ),
+    .vimana_in_game    ( vimana_in_game    ),
+    .dw_345            ( dw_345            ),
+    .demonsworld_in_game ( demonsworld_in_game ),
     // Truxton Invincibility: persistent status bit 20, right
     // after Disable Red Flash; toggling it does not reboot
     // (free status bit, like Turbo Shot) and it only forces

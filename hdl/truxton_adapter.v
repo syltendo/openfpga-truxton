@@ -54,6 +54,7 @@ module truxton_adapter(
     output wire        samesame_1p,
     output wire        zw_1p,
     output wire        hf_1p,
+    output wire        dw_345,
     output wire        turbo_68k,
     output wire [ 1:0] opl2_volume,
     output wire        swap_p1p2,
@@ -133,6 +134,11 @@ assign zw_1p = core_mod[3] & (pcb == 4'd0);
 // Stage/Loop substitution addresses, hellfire_stage.v).
 // Instance MOD 0x8038; the 2P set keeps 0x8030.
 assign hf_1p = core_mod[3] & (pcb == 4'd3);
+// Demon's World Sets 3-5 (Syl, 2026-12-26): MOD bit 3 likewise
+// flags the sets whose start handler stores its own checkpoint
+// (Start Stage substitution addresses, demonsworld_stage.v).
+// Instance MOD 0x8088; Sets 1-2 keep 0x8080.
+assign dw_345 = core_mod[3] & (pcb == 4'd8);
 
 // --- Reduced status -----------------------------------------------------
 assign opl2_volume  = status[44:43];

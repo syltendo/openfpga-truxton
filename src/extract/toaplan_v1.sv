@@ -77,6 +77,19 @@ module toaplan_v1
     // layout; fireshark_in_game reports a real game (demo
     // excluded) for the auto-start. See fireshark_stage.v.
     output wire        fireshark_in_game,
+    // Vimana Start Stage / Start Loop (Syl, 2026-12-26):
+    // six stages in the shared field; vimana_in_game
+    // reports a real game (demo excluded) for the
+    // auto-start. See vimana_stage.v.
+    output wire        vimana_in_game,
+    // Demon's World Start Stage (Syl, 2026-12-26): ten
+    // stages, stage bit 3 on status bit 24 like Fire
+    // Shark; dw_345 (MOD bit 3) selects the Sets 3-5
+    // handler stores; no Start Loop (no loop word or rank
+    // progression in the program). See
+    // demonsworld_stage.v.
+    input  wire        dw_345,
+    output wire        demonsworld_in_game,
     // Truxton Invincibility (Syl, 2026-12-25): persistent status
     // bit 20; only pcb 4 uses it. Forces the Test Mode switch
     // (DSWA bit 2) in a real game only, never at boot and never
@@ -2444,7 +2457,63 @@ fireshark_stage u_fireshark_stage(
     .b_addr        ( fs_b_addr                ),
     .b_data        ( fs_b_data                )
 );
-wire [15:0] ram_data_in = fs_subst ? fs_subst_data :
+// Vimana Start Stage / Start Loop (Syl, 2026-12-26):
+// scroll boundary + loop seeded through RAM port B on
+// the start handler's flag write; attract, continue and
+// join are untouched, rank/music derive from the seeded
+// words in the program itself. See vimana_stage.v.
+wire vm_b_req;
+wire [13:0] vm_b_addr;
+wire [15:0] vm_b_data;
+wire vm_b_ack;
+vimana_stage u_vimana_stage(
+    .clk           ( clk_sys                  ),
+    .rst           ( reset                    ),
+    .en            ( pcb == pcb_vimana        ),
+    .stage         ( start_stage[2:0]         ),
+    .loop_sel      ( start_loop               ),
+    .cpu_cen       ( clk_10M                  ),
+    .ram_word_wr   ( ram_word_wr              ),
+    .cpu_a         ( cpu_a[23:1]              ),
+    .cpu_dout      ( cpu_dout                 ),
+    .b_req         ( vm_b_req                 ),
+    .b_addr        ( vm_b_addr                ),
+    .b_data        ( vm_b_data                ),
+    .b_ack         ( vm_b_ack                 ),
+    .in_game       ( vimana_in_game           )
+);
+// Demon's World Start Stage (Syl, 2026-12-26): handler
+// store substitution (Sets 3-5 checkpoint/area/music,
+// Sets 1-2 music) plus a port-B checkpoint seed on
+// Sets 1-2; attract, continue and join are untouched.
+// See demonsworld_stage.v.
+wire dw_subst;
+wire [15:0] dw_subst_data;
+wire dw_b_req;
+wire [13:0] dw_b_addr;
+wire [15:0] dw_b_data;
+wire dw_b_ack;
+demonsworld_stage u_demonsworld_stage(
+    .clk           ( clk_sys                  ),
+    .rst           ( reset                    ),
+    .en            ( pcb == pcb_demons_world  ),
+    .is_345        ( dw_345                   ),
+    .stage         ( start_stage              ),
+    .cpu_cen       ( clk_10M                  ),
+    .ram_wr        ( ram_cs & !cpu_rw & !cpu_lds_n ),
+    .ram_word_wr   ( ram_word_wr              ),
+    .cpu_a         ( cpu_a[23:1]              ),
+    .cpu_dout      ( cpu_dout                 ),
+    .subst         ( dw_subst                 ),
+    .subst_data    ( dw_subst_data            ),
+    .b_req         ( dw_b_req                 ),
+    .b_addr        ( dw_b_addr                ),
+    .b_data        ( dw_b_data                ),
+    .b_ack         ( dw_b_ack                 ),
+    .in_game       ( demonsworld_in_game      )
+);
+wire [15:0] ram_data_in = dw_subst ? dw_subst_data :
+                          fs_subst ? fs_subst_data :
                           oz_subst ? oz_subst_data :
                           hf_subst ? hf_subst_data :
                           zw_subst ? zw_subst_data :
@@ -2481,15 +2550,34 @@ assign      oz_b_ack    = oz_b_req && !stage_b_wr &&
 // fixed one/two-cycle pulse after the area substitution,
 // while the CPU is still in the start handler, so it does
 // not wait for an ack.
+// Vimana's seed sequence and Demon's World's Sets 1-2
+// checkpoint seed share port B the same way; each only
+// runs on its own pcb. The Demon's World seed also needs
+// the DSP inactive, since port B is muxed to the DSP host
+// segment on that board (below); the DSP is boot
+// protection only, so by title time it is always idle,
+// and the request simply waits if it ever were not.
+assign      vm_b_ack    = vm_b_req && !stage_b_wr &&
+                          stage_bseq == 3'd0 && !weapon_live_ack &&
+                          !oz_b_ack && !fs_b_req;
+assign      dw_b_ack    = dw_b_req && !dsp_active &&
+                          !stage_b_wr && stage_bseq == 3'd0 &&
+                          !weapon_live_ack && !oz_b_ack &&
+                          !fs_b_req && !vm_b_ack;
 wire        port_b_wr   = stage_b_wr || weapon_live_ack ||
-                          oz_b_ack || fs_b_req;
+                          oz_b_ack || fs_b_req || vm_b_ack ||
+                          dw_b_ack;
 wire [13:0] port_b_addr = weapon_live_ack ? 14'h0c20 :
                           oz_b_ack ? oz_b_addr :
                           fs_b_req ? fs_b_addr :
+                          vm_b_ack ? vm_b_addr :
+                          dw_b_ack ? dw_b_addr :
                           stage_b_addr;
 wire [15:0] port_b_data = weapon_live_ack ? weapon_live_data :
                           oz_b_ack ? oz_b_data :
                           fs_b_req ? fs_b_data :
+                          vm_b_ack ? vm_b_data :
+                          dw_b_ack ? dw_b_data :
                           stage_b_data;
 
 // main 68k ram low
@@ -2504,9 +2592,9 @@ dual_port_ram #(.LEN(16384), .DATA_WIDTH(8))    ram16kx8_L (
     // segment 3 (dw8).
     // The two never run on the same board.
     .clock_b ( clk_sys ),
-    .address_b ( dw8 ? shared_dsp_ram_addr : port_b_addr ),
-    .wren_b ( dw8 ? shared_dsp_ram_w : port_b_wr ),
-    .data_b ( dw8 ? shared_dsp_ram_din[7:0] : port_b_data[7:0] ),
+    .address_b ( (dw8 && !dw_b_ack) ? shared_dsp_ram_addr : port_b_addr ),
+    .wren_b ( (dw8 && !dw_b_ack) ? shared_dsp_ram_w : port_b_wr ),
+    .data_b ( (dw8 && !dw_b_ack) ? shared_dsp_ram_din[7:0] : port_b_data[7:0] ),
     .q_b ( shared_dsp_ram_dout[7:0] )
     );
 
@@ -2518,9 +2606,9 @@ dual_port_ram #(.LEN(16384), .DATA_WIDTH(8))     ram16kx8_H (
     .data_a ( ram_data_in[15:8] ),
     .q_a (  ram_dout[15:8] ),
     .clock_b ( clk_sys ),
-    .address_b ( dw8 ? shared_dsp_ram_addr : port_b_addr ),
-    .wren_b ( dw8 ? shared_dsp_ram_w : port_b_wr ),
-    .data_b ( dw8 ? shared_dsp_ram_din[15:8] : port_b_data[15:8] ),
+    .address_b ( (dw8 && !dw_b_ack) ? shared_dsp_ram_addr : port_b_addr ),
+    .wren_b ( (dw8 && !dw_b_ack) ? shared_dsp_ram_w : port_b_wr ),
+    .data_b ( (dw8 && !dw_b_ack) ? shared_dsp_ram_din[15:8] : port_b_data[15:8] ),
     .q_b ( shared_dsp_ram_dout[15:8] )
 );
 
