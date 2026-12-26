@@ -246,7 +246,8 @@ def validate_interact_preset(preset, expected_order, composed,
             sys.exit("Disable Red Flash must be a persistent "
                      "status-bit-19 check, Off by default")
     # Start Stage / Start Loop (Truxton Syl 2026-12-25, Zero
-    # Wing and Hellfire 2026-12-26): status bits 16:14 / 18:17,
+    # Wing, Hellfire and Out Zone 2026-12-26): status bits
+    # 16:14 / 18:17,
     # non-persistent, Stage 1 / Loop 1 by default. Stage
     # names are exact and within the 23-character APF
     # list-option limit.
@@ -263,7 +264,11 @@ def validate_interact_preset(preset, expected_order, composed,
                  "6 Barricade Zone", "7 Bellon",
                  "8 Gerbarra"],
                 ["1 Hoggr", "2 Qat", "3 Syrinx", "4 Lodur",
-                 "5 Urd", "6 Pholus"]):
+                 "5 Urd", "6 Pholus"],
+                # Out Zone: seven stages, no established
+                # stage names (Shmups Wiki lists Stage 1-7
+                # only), so plain numbers.
+                ["1", "2", "3", "4", "5", "6", "7"]):
             sys.exit(f"Start Stage names must be exact: "
                      f"{stage_names}")
         if (stage["address"] != "0xfb000000" or stage["persist"]
@@ -523,6 +528,20 @@ def outzone_preset():
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
          "value": 1 << 13, "value_off": 0},
+        # Start Stage / Start Loop (Syl, 2026-12-26): free
+        # status bits 16:14 / 18:17, non-persistent like
+        # Truxton's, right after Turbo Shot. Seven stages
+        # with a separate loop word in the program; rank
+        # derives from the seeded checkpoint/stage/loop, so
+        # Loop 2/3 start at the played-through difficulty.
+        # Changing Stage/Loop reboots and auto-starts into
+        # the chosen stage (truxton_autostart); attract,
+        # continue and join are untouched (outzone_stage).
+        # No established stage names exist (Shmups Wiki
+        # lists Stage 1-7 only), so plain numbers.
+        status_list("Start Stage", 14, 14,
+                    ["1", "2", "3", "4", "5", "6", "7"]),
+        status_list("Start Loop", 15, 17, ["1", "2", "3"]),
         dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
                                  ("2", 0x2000), ("1", 0x3000)], 0),
         dip("Bonus Life", 4, 0xC00,
@@ -554,8 +573,9 @@ def outzone_preset():
                            "messages": None}}
     validate_interact_preset(
         preset,
-        ["Coin A", "Coin B", "Difficulty", "Turbo Shot", "Lives",
-         "Bonus Life", "Invincibility", "Demo Sounds", "Region",
+        ["Coin A", "Coin B", "Difficulty", "Turbo Shot",
+         "Start Stage", "Start Loop", "Lives", "Bonus Life",
+         "Invincibility", "Demo Sounds", "Region",
          "Flip Screen", "Rotate screen", "Service Mode"],
         0x000000)  # DSWA=00 DSWB=00 TJUMP=00 (Japan)
     return preset

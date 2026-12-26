@@ -58,6 +58,7 @@ EXTR_SRCS := $(REPO)/src/extract/opl2_pkg.sv $(SHARED) $(BENCH) \
 	$(REPO)/hdl/zerowing_flash.v \
 	$(REPO)/hdl/zerowing_stage.v \
 	$(REPO)/hdl/hellfire_stage.v \
+	$(REPO)/hdl/outzone_stage.v \
 	$(REPO)/hdl/truxton_invincible.v \
 	$(REPO)/hdl/truxton_weapon.v \
 	$(REPO)/hdl/truxton_autostart.v \

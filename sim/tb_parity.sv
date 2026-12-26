@@ -364,4 +364,30 @@ module tb_parity(
                      dut.u_core.hellfire_in_game);
     end
 `endif
+`ifdef OZ_LOG
+    // Out Zone Start Stage bench (2026-12-26): log every RAM
+    // word write to flag/state/music/checkpoint/stage/loop/
+    // rank, with the frame count. Extract bench only.
+    always @(posedge CLK_50M) begin
+        if (t_done && dut.u_core.clk_10M && dut.u_core.ram_cs &&
+            !dut.u_core.cpu_rw && !dut.u_core.cpu_lds_n &&
+            !dut.u_core.cpu_uds_n &&
+            (dut.u_core.cpu_a == 24'h240bc8 ||
+             dut.u_core.cpu_a == 24'h240bca ||
+             dut.u_core.cpu_a == 24'h240b84 ||
+             dut.u_core.cpu_a == 24'h240c00 ||
+             dut.u_core.cpu_a == 24'h240c02 ||
+             dut.u_core.cpu_a == 24'h240c04 ||
+             dut.u_core.cpu_a == 24'h240bf4))
+            $display("OZ frame=%0d wr %h = %h subst=%b in_game=%b",
+                     frames_after_dl, dut.u_core.cpu_a,
+                     dut.u_core.cpu_dout,
+                     dut.u_core.oz_subst,
+                     dut.u_core.outzone_in_game);
+        if (t_done && dut.u_core.oz_b_ack)
+            $display("OZ frame=%0d portB %h = %h",
+                     frames_after_dl, dut.u_core.oz_b_addr,
+                     dut.u_core.oz_b_data);
+    end
+`endif
 endmodule

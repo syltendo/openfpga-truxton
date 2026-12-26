@@ -60,6 +60,12 @@ module toaplan_v1
     // (demo excluded) for the auto-start. See
     // hellfire_stage.v.
     output wire        hellfire_in_game,
+    // Out Zone Start Stage / Start Loop (Syl, 2026-12-26):
+    // same free status bits (stage 0-6 = Stage 1-7, loop
+    // 0-2 = Loop 1-3); outzone_in_game reports a real game
+    // (demo excluded) for the auto-start. See
+    // outzone_stage.v.
+    output wire        outzone_in_game,
     // Truxton Invincibility (Syl, 2026-12-25): persistent status
     // bit 20; only pcb 4 uses it. Forces the Test Mode switch
     // (DSWA bit 2) in a real game only, never at boot and never
@@ -2365,7 +2371,40 @@ hellfire_stage u_hellfire_stage(
     .subst_data    ( hf_subst_data            ),
     .in_game       ( hellfire_in_game         )
 );
-wire [15:0] ram_data_in = hf_subst ? hf_subst_data :
+// Out Zone Start Stage / Start Loop (Syl, 2026-12-26):
+// checkpoint/stage/loop/music are seeded through RAM port
+// B on the start handler's state write (no debug word to
+// substitute in this program), and the state-5 intro
+// music write is substituted; attract, continue and join
+// are untouched, and rank derives from the seeded words
+// in the program itself. See outzone_stage.v.
+wire oz_subst;
+wire [15:0] oz_subst_data;
+wire oz_b_req;
+wire [13:0] oz_b_addr;
+wire [15:0] oz_b_data;
+wire oz_b_ack;
+outzone_stage u_outzone_stage(
+    .clk           ( clk_sys                  ),
+    .rst           ( reset                    ),
+    .en            ( pcb == pcb_out_zone      ),
+    .stage         ( start_stage              ),
+    .loop_sel      ( start_loop               ),
+    .cpu_cen       ( clk_10M                  ),
+    .ram_wr        ( ram_cs & !cpu_rw & !cpu_lds_n ),
+    .ram_word_wr   ( ram_word_wr              ),
+    .cpu_a         ( cpu_a[23:1]              ),
+    .cpu_dout      ( cpu_dout                 ),
+    .subst         ( oz_subst                 ),
+    .subst_data    ( oz_subst_data            ),
+    .b_req         ( oz_b_req                 ),
+    .b_addr        ( oz_b_addr                ),
+    .b_data        ( oz_b_data                ),
+    .b_ack         ( oz_b_ack                 ),
+    .in_game       ( outzone_in_game          )
+);
+wire [15:0] ram_data_in = oz_subst ? oz_subst_data :
+                          hf_subst ? hf_subst_data :
                           zw_subst ? zw_subst_data :
                           weapon_subst ? weapon_subst_data :
                           stage_subst ? start_area :
@@ -2389,10 +2428,18 @@ wire [15:0] stage_b_data = (stage_bseq == 3'd1) ?
                            16'h0018;
 assign      weapon_live_ack = weapon_live_req && !stage_b_wr &&
                               stage_bseq == 3'd0;
-wire        port_b_wr   = stage_b_wr || weapon_live_ack;
+// Out Zone's port-B seed sequence shares the port the same
+// way; it only ever runs on pcb 2, where neither Truxton
+// sequencer can be active, but the priority is explicit.
+assign      oz_b_ack    = oz_b_req && !stage_b_wr &&
+                          stage_bseq == 3'd0 && !weapon_live_ack;
+wire        port_b_wr   = stage_b_wr || weapon_live_ack ||
+                          oz_b_ack;
 wire [13:0] port_b_addr = weapon_live_ack ? 14'h0c20 :
+                          oz_b_ack ? oz_b_addr :
                           stage_b_addr;
 wire [15:0] port_b_data = weapon_live_ack ? weapon_live_data :
+                          oz_b_ack ? oz_b_data :
                           stage_b_data;
 
 // main 68k ram low
