@@ -224,6 +224,20 @@ reg  prog_we_d;
 wire prog_we_pulse = core_sdram_we & core_sdram_req & ~prog_we_d;
 always @(posedge clk_sys) prog_we_d <= core_sdram_we & core_sdram_req;
 
+// Truxton Orientation (Syl, 2026-12-26): Flip Screen and
+// Rotate screen merged into one menu list to free a slot for
+// Weapon at the APF 16-setting maximum. One APF variable has
+// one address, and Flip was a DIP bit while Rotate is status
+// bit 2, so the merged list lives on the status word: bit 2
+// rotate, bit 23 flip. On Truxton the flip half is fed back
+// into both places the DIP bit used to reach -- the scaler
+// rotation sense here and DSWA bit 1 towards the game
+// (sw0_core below) -- so the four list choices reproduce the
+// four old Flip/Rotate combinations exactly. Other games
+// keep their separate Flip Screen DIP and Rotate screen
+// entries; status bit 23 leaks 1 there and is gated off.
+wire flip_eff = (pcb == 4'd4) ? status[23] : dipsw[1];
+
 jtframe_pocket_base #(
     .SIGNED_SND ( 1'b1 ),
     .COLORW     ( 8    )
@@ -246,7 +260,7 @@ jtframe_pocket_base #(
     // (dipflip_xor). MOD 0x8005 sets the xor so the upright image is
     // not upside down (hardware 2026-12-24: sense 0 gave a 180-degree
     // flipped picture, Pocket held upside down to read the DIP screen).
-    .rotate       ( {dipsw[1] ^ core_mod[2], core_mod[0]} ),
+    .rotate       ( {flip_eff ^ core_mod[2], core_mod[0]} ),
     .dipsw        ( dipsw        ),
     // prog_we: one-cycle pulse when a 4-byte download word completes
     // (see prog_we_pulse above). Neither the ROM-session level nor the
@@ -547,6 +561,10 @@ truxton_autostart u_autostart(
 );
 wire [15:0] joy0_final = joy0_core | autostart_inject;
 
+// DSWA towards the game, with Truxton's Flip Screen bit
+// driven by the merged Orientation list (see flip_eff).
+wire [7:0] sw0_core = {sw0[7:2], flip_eff, sw0[0]};
+
 toaplan_v1 u_core(
     .clk_sys        ( clk_sys        ),
     .reset          ( game_reset     ),
@@ -571,6 +589,12 @@ toaplan_v1 u_core(
     // the attract demo (truxton_invincible).
     .truxton_invincible ( status[20] ),
     .truxton_in_game    ( truxton_in_game ),
+    // Truxton Weapon: non-persistent status bits 22:21,
+    // right after Invincibility; changing it does not reboot
+    // (free status bits) -- that is the point, it switches
+    // the weapon live like a capsule pickup and reapplies
+    // at each respawn (truxton_weapon).
+    .truxton_weapon     ( status[22:21] ),
     .fs_1p          ( samesame_1p    ),
     .turbo_suspend_p1 ( turbo_suspend_p1 ),
     .turbo_suspend_p2 ( turbo_suspend_p2 ),
@@ -581,7 +605,7 @@ toaplan_v1 u_core(
     .ioctl_index    ( core_ioctl_index ),
     .joy0           ( joy0_final     ),
     .joy1           ( joy1_core      ),
-    .sw0            ( sw0            ),
+    .sw0            ( sw0_core       ),
     .sw1            ( sw1            ),
     .sw2            ( sw2            ),
     .pcb            ( pcb            ),

@@ -81,7 +81,8 @@ def status_list(name, var_id, shift, options):
 
 
 def validate_interact_preset(preset, expected_order, composed,
-                             rotate_default=4, turbo=True):
+                             rotate_default=4, turbo=True,
+                             merged_orientation=False):
     """Guard Syl's standing settings rules before packaging.
 
     No grey/disabled "Default" entry at the bottom of the settings
@@ -163,18 +164,54 @@ def validate_interact_preset(preset, expected_order, composed,
     if actual_order != expected_order:
         sys.exit(f"settings menu order must be {expected_order}, "
                  f"got {actual_order}")
-    if rotate_default is None:
+    if merged_orientation:
+        # Truxton (Syl, 2026-12-26): Flip Screen + Rotate
+        # screen merged into one Orientation list on the
+        # status word (bit 2 rotate, bit 23 flip, fed back
+        # into DSWA bit 1 by the top level) to free a menu
+        # slot for Weapon at the APF maximum. The four
+        # choices must reproduce the four old Flip/Rotate
+        # combinations, Upright (Rotate ON, Flip OFF) by
+        # default, and the DIP Flip bit must stay covered
+        # (Cabinet mask widened) so it cannot leak 1.
+        if "Flip Screen" in by_name or \
+                "Rotate screen" in by_name:
+            sys.exit("merged Orientation replaces Flip Screen "
+                     "and Rotate screen")
+        orient = by_name["Orientation"]
+        names = [o["name"] for o in orient["options"]]
+        values = [int(o["value"], 16)
+                  for o in orient["options"]]
+        if names != ["Upright", "Upright flipped", "TATE",
+                     "TATE flipped"] or \
+                values != [4, (1 << 23) | 4, 0, 1 << 23] or \
+                orient["address"] != "0xfb000000" or \
+                orient["defaultval"] != 0 or \
+                orient["value"] != 4 or \
+                not orient["persist"] or \
+                int(orient["mask"], 16) != \
+                (~((1 << 23) | 4)) & 0xFFFFFFFF:
+            sys.exit("Orientation must be the persistent "
+                     "status bits 23+2 list, Upright default")
+        cabinet = by_name["Cabinet"]
+        if int(cabinet["mask"], 16) & 0b10:
+            sys.exit("Cabinet mask must cover the DIP Flip "
+                     "bit on Truxton")
+    elif rotate_default is None:
         if "Rotate screen" in by_name:
             sys.exit("horizontal game must not carry a dead "
                      "Rotate screen entry")
+        flip = by_name["Flip Screen"]
+        if flip["defaultval"] != 0:
+            sys.exit("Flip Screen must default OFF")
     else:
         rotate = by_name["Rotate screen"]
         if rotate["defaultval"] != rotate_default \
                 or rotate["value"] != 4:
             sys.exit("Rotate screen must default ON (value 4)")
-    flip = by_name["Flip Screen"]
-    if flip["defaultval"] != 0:
-        sys.exit("Flip Screen must default OFF")
+        flip = by_name["Flip Screen"]
+        if flip["defaultval"] != 0:
+            sys.exit("Flip Screen must default OFF")
     # Fire Shark and Truxton carry the smart variant (suspended
     # while the red flamethrower / blue homing weapon is
     # equipped, Syl 2026-12-25); same id, address and
@@ -258,6 +295,25 @@ def validate_interact_preset(preset, expected_order, composed,
                 or inv["value_off"] != 0 or not inv["persist"]):
             sys.exit("Truxton Invincibility must be a persistent "
                      "status-bit-20 check, Off by default")
+    # Truxton Weapon (Syl, 2026-12-26): non-persistent status
+    # bits 22:21 list, Original by default (core touches
+    # nothing), then the three weapons by colour and name --
+    # green is the Truxton Beam, blue the Thunder Laser.
+    if "Weapon" in by_name:
+        weapon = by_name["Weapon"]
+        names = [o["name"] for o in weapon["options"]]
+        if names != ["Original", "Red - Power Shot",
+                     "Green - Truxton Beam",
+                     "Blue - Thunder Laser"] or \
+                any(len(n) > 23 for n in names) or \
+                weapon["address"] != "0xfb000000" or \
+                weapon["persist"] or \
+                weapon["defaultval"] != 0 or \
+                [int(o["value"], 16)
+                 for o in weapon["options"]] != \
+                [i << 21 for i in range(4)]:
+            sys.exit("Weapon must be the non-persistent status "
+                     "bits 22:21 list, Original default")
     if not turbo and ("Turbo Shot" in by_name
                       or "Turbo Shot (smart)" in by_name):
         sys.exit("this game must not carry a Turbo Shot entry")
@@ -284,9 +340,10 @@ def truxton_preset():
     # DIP layout: DSWA bits 0-7, DSWB bits 8-15, TJUMP bits 16-23.
     # Values and defaults follow MAME's truxton definitions, with the
     # upstream MRA defaults (DSWA=01, DSWB=00, TJUMP=00 = Japan).
-    # Orientation naming follows jtframe: "Rotate screen" (status
-    # bit 2, default ON) enables the vertical rotation; "Flip
-    # Screen" is the game's own DIP (DSWA bit 1, default OFF).
+    # Orientation is one merged list (Syl, 2026-12-26): status
+    # bit 2 rotate + status bit 23 flip, the flip fed back
+    # into the game's DSWA bit 1 by the top level. Upright
+    # (rotate on, flip off) is the default.
     # Menu order approved by Syl 2026-12-24 (ids unchanged so
     # saved settings survive): gameplay, Region right after Demo
     # Sounds, display group lower, service entries last.
@@ -331,6 +388,20 @@ def truxton_preset():
                      "3 Poison Asteroid", "4 Galaxy Pool",
                      "5 Magman Asteroid"]),
         status_list("Start Loop", 15, 17, ["1", "2", "3"]),
+        # Weapon (Syl, 2026-12-26): free status bits 22:21,
+        # non-persistent like Start Stage/Loop, right after
+        # them so the practice combination reads together.
+        # Original (default) touches nothing; a colour
+        # switches the weapon live in game exactly like a
+        # capsule pickup (power level preserved) and
+        # reapplies at every respawn at level 1. Changing it
+        # does not reboot. Green is the Truxton Beam, blue
+        # the Thunder Laser (official names; the feasibility
+        # report has the sources).
+        status_list("Weapon", 21, 21,
+                    ["Original", "Red - Power Shot",
+                     "Green - Truxton Beam",
+                     "Blue - Thunder Laser"]),
         dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
                                  ("4", 0x2000), ("2", 0x3000)], 0),
         dip("Bonus Life", 4, 0xC00,
@@ -364,12 +435,34 @@ def truxton_preset():
         dip("Region", 11, 0xFF0000,
             [("Japan", 0x00000), ("USA (Romstar)", 0x10000),
              ("Europe", 0x20000), ("USA", 0x40000)], 0),
-        dip("Cabinet", 8, 0x1, [("Cocktail", 0), ("Upright", 1)], 1),
-        check("Flip Screen", 9, 1, 2, False),
-        {"name": "Rotate screen", "id": 0, "type": "check",
-         "enabled": True, "persist": True, "address": "0xfb000000",
-         "mask": hex((~4) & 0xFFFFFFFF), "defaultval": 4, "value": 4,
-         "value_off": 0},
+        # Cabinet mask also covers DSWA bit 1 (Flip Screen):
+        # Flip moved into the Orientation list below (status
+        # bit 23, fed back into the DIP by the top level), so
+        # the DIP bit itself is forced to 0 here and cannot
+        # leak 1 from PocketOS all-ones composition.
+        dip("Cabinet", 8, 0x3, [("Cocktail", 0), ("Upright", 1)], 1),
+        # Orientation (Syl, 2026-12-26): Flip Screen and
+        # Rotate screen merged into one list to free the
+        # menu slot Weapon needed at the APF maximum of 16.
+        # Status bit 2 = rotate (the old Rotate screen, id 0
+        # kept so a saved Rotate value still lands on
+        # Upright/TATE), status bit 23 = flip (the old Flip
+        # Screen DIP, id 9 retired; a saved Flip ON does not
+        # migrate, re-choose Upright flipped once). Upright
+        # is the old Rotate ON + Flip OFF default; TATE is
+        # Rotate OFF for a physically rotated docked screen,
+        # flipped picks the rotation direction.
+        {"name": "Orientation", "id": 0, "type": "list",
+         "enabled": True, "persist": True,
+         "address": "0xfb000000",
+         "mask": hex((~((1 << 23) | 4)) & 0xFFFFFFFF),
+         "defaultval": 0, "value": 4,
+         "options": [{"name": "Upright", "value": hex(4)},
+                     {"name": "Upright flipped",
+                      "value": hex((1 << 23) | 4)},
+                     {"name": "TATE", "value": hex(0)},
+                     {"name": "TATE flipped",
+                      "value": hex(1 << 23)}]},
         # Service Mode (DSWA bit 2, "NORMAL GAME" on the game's own
         # DIP screen) and DIP Display (DSWB bit 6, overall bit 14)
         # are two different switches, not the same thing: Service
@@ -396,11 +489,12 @@ def truxton_preset():
     validate_interact_preset(
         preset,
         ["Coin A", "Coin B", "Difficulty", "Turbo Shot (smart)",
-         "Start Stage", "Start Loop", "Lives",
+         "Start Stage", "Start Loop", "Weapon", "Lives",
          "Bonus Life", "Allow Continue", "Invincibility",
-         "Demo Sounds", "Region", "Cabinet", "Flip Screen",
-         "Rotate screen", "Service / DIP Display"],
-        0x000001)  # DSWA=01 DSWB=00 TJUMP=00 (Japan)
+         "Demo Sounds", "Region", "Cabinet", "Orientation",
+         "Service / DIP Display"],
+        0x000001,  # DSWA=01 DSWB=00 TJUMP=00 (Japan)
+        merged_orientation=True)
     return preset
 
 

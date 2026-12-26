@@ -172,6 +172,7 @@ toaplan_v1 u_core
     .hellfire_in_game(),
     .truxton_invincible(1'b0),
     .truxton_in_game(),
+    .truxton_weapon(2'd0),
     .fs_1p(1'b0),
     .turbo_suspend_p1(),
     .turbo_suspend_p2(),

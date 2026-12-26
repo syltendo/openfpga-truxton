@@ -69,6 +69,14 @@ module toaplan_v1
     // truxton_invincible.v.
     input  wire        truxton_invincible,
     output wire        truxton_in_game,
+    // Truxton Weapon (Syl, 2026-12-26): non-persistent status
+    // bits 22:21 (0 Original, 1 Red, 2 Green, 3 Blue); only
+    // pcb 4 uses it. Live switch writes the pending-weapon
+    // word like a capsule pickup, and each life's template
+    // copy is substituted so respawn/continue/alternating
+    // turns start with the chosen weapon. See
+    // truxton_weapon.v.
+    input  wire [1:0]  truxton_weapon,
     // Smart Turbo Shot (Syl, 2026-12-25): fs_1p flags the
     // Same! Same! Same! 1P set (MOD bit 3, player struct at a
     // different RAM address); turbo_suspend_p1/p2 report a
@@ -2192,6 +2200,32 @@ truxton_invincible u_truxton_invincible(
     .force_service ( invincible_force         ),
     .in_game_real  ( truxton_in_game          )
 );
+// Truxton Weapon (Syl, 2026-12-26): live pending-weapon
+// write through RAM port B (arbitrated below with the Start
+// Stage sequencer) plus template-copy substitution at each
+// life. Gated on the same real-game signal as Invincibility,
+// so the attract demo keeps its random weapon.
+wire        weapon_subst;
+wire [15:0] weapon_subst_data;
+wire        weapon_live_req;
+wire [15:0] weapon_live_data;
+wire        weapon_live_ack;
+truxton_weapon u_truxton_weapon(
+    .clk           ( clk_sys                  ),
+    .rst           ( reset                    ),
+    .en            ( pcb == pcb_truxton       ),
+    .setting       ( truxton_weapon           ),
+    .in_game       ( truxton_in_game          ),
+    .cpu_cen       ( clk_10M                  ),
+    .ram_word_wr   ( ram_word_wr              ),
+    .cpu_a         ( cpu_a[23:1]              ),
+    .cpu_dout      ( cpu_dout                 ),
+    .subst         ( weapon_subst             ),
+    .subst_data    ( weapon_subst_data        ),
+    .live_req      ( weapon_live_req          ),
+    .live_data     ( weapon_live_data         ),
+    .live_ack      ( weapon_live_ack          )
+);
 // Smart-Turbo weapon snoops (see the fs_1p/turbo_suspend
 // ports above and fireshark_red / truxton_blue in
 // hdl/truxton_turbo.v). Observation only: nothing here feeds
@@ -2333,11 +2367,15 @@ hellfire_stage u_hellfire_stage(
 );
 wire [15:0] ram_data_in = hf_subst ? hf_subst_data :
                           zw_subst ? zw_subst_data :
+                          weapon_subst ? weapon_subst_data :
                           stage_subst ? start_area :
                           intro_subst ? 16'd0 :
                           launch_subst ? 16'h0001 : cpu_dout;
 // Port B: 1 = loop word, 2 = rank P1, 3 = rank P2 (Loop 2+ only),
-// 4 = current music 0x081d30 (Stage 2+ only, see intro above)
+// 4 = current music 0x081d30 (Stage 2+ only, see intro above).
+// The Weapon live switch shares port B for its one pending-
+// weapon write (0x081840, RAM offset word 0x0c20); the Stage
+// sequencer keeps priority and the weapon request waits.
 wire        stage_b_wr = (stage_bseq == 3'd1) ||
                          ((stage_bseq == 3'd2 || stage_bseq == 3'd3) &&
                           start_loop != 2'd0) ||
@@ -2349,6 +2387,13 @@ wire [15:0] stage_b_data = (stage_bseq == 3'd1) ?
                            {14'd0, start_loop} :
                            (stage_bseq == 3'd4) ? start_music :
                            16'h0018;
+assign      weapon_live_ack = weapon_live_req && !stage_b_wr &&
+                              stage_bseq == 3'd0;
+wire        port_b_wr   = stage_b_wr || weapon_live_ack;
+wire [13:0] port_b_addr = weapon_live_ack ? 14'h0c20 :
+                          stage_b_addr;
+wire [15:0] port_b_data = weapon_live_ack ? weapon_live_data :
+                          stage_b_data;
 
 // main 68k ram low
 dual_port_ram #(.LEN(16384), .DATA_WIDTH(8))    ram16kx8_L (
@@ -2358,12 +2403,13 @@ dual_port_ram #(.LEN(16384), .DATA_WIDTH(8))    ram16kx8_L (
     .data_a ( ram_data_in[7:0] ),
     .q_a (  ram_dout[7:0] ),
     // Port B is shared: Truxton Stage Select loop/rank/music
-    // writes, or the Demon's World DSP host segment 3 (dw8).
+    // and Weapon live writes, or the Demon's World DSP host
+    // segment 3 (dw8).
     // The two never run on the same board.
     .clock_b ( clk_sys ),
-    .address_b ( dw8 ? shared_dsp_ram_addr : stage_b_addr ),
-    .wren_b ( dw8 ? shared_dsp_ram_w : stage_b_wr ),
-    .data_b ( dw8 ? shared_dsp_ram_din[7:0] : stage_b_data[7:0] ),
+    .address_b ( dw8 ? shared_dsp_ram_addr : port_b_addr ),
+    .wren_b ( dw8 ? shared_dsp_ram_w : port_b_wr ),
+    .data_b ( dw8 ? shared_dsp_ram_din[7:0] : port_b_data[7:0] ),
     .q_b ( shared_dsp_ram_dout[7:0] )
     );
 
@@ -2375,9 +2421,9 @@ dual_port_ram #(.LEN(16384), .DATA_WIDTH(8))     ram16kx8_H (
     .data_a ( ram_data_in[15:8] ),
     .q_a (  ram_dout[15:8] ),
     .clock_b ( clk_sys ),
-    .address_b ( dw8 ? shared_dsp_ram_addr : stage_b_addr ),
-    .wren_b ( dw8 ? shared_dsp_ram_w : stage_b_wr ),
-    .data_b ( dw8 ? shared_dsp_ram_din[15:8] : stage_b_data[15:8] ),
+    .address_b ( dw8 ? shared_dsp_ram_addr : port_b_addr ),
+    .wren_b ( dw8 ? shared_dsp_ram_w : port_b_wr ),
+    .data_b ( dw8 ? shared_dsp_ram_din[15:8] : port_b_data[15:8] ),
     .q_b ( shared_dsp_ram_dout[15:8] )
 );
 
