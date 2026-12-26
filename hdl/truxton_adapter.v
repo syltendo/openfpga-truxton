@@ -53,6 +53,7 @@ module truxton_adapter(
     output wire [ 3:0] pcb,
     output wire        samesame_1p,
     output wire        zw_1p,
+    output wire        hf_1p,
     output wire        turbo_68k,
     output wire [ 1:0] opl2_volume,
     output wire        swap_p1p2,
@@ -127,6 +128,11 @@ assign samesame_1p = core_mod[3] & (pcb == 4'd5);
 // Stage/Loop substitution addresses, zerowing_stage.v).
 // Instance MOD 0x8008; the 2P set keeps 0x8000.
 assign zw_1p = core_mod[3] & (pcb == 4'd0);
+// Hellfire 1P set (Syl, 2026-12-26): MOD bit 3 likewise
+// flags the alternative whose RAM layout differs (Start
+// Stage/Loop substitution addresses, hellfire_stage.v).
+// Instance MOD 0x8038; the 2P set keeps 0x8030.
+assign hf_1p = core_mod[3] & (pcb == 4'd3);
 
 // --- Reduced status -----------------------------------------------------
 assign opl2_volume  = status[44:43];

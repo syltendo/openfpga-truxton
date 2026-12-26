@@ -14,8 +14,9 @@ several games (Syl, 2026-12-24: core renamed Toaplan V1, platform
 toaplan1, folder syltendo.Toaplan V1): each instance JSON carries
 its game id in MOD bits 7:4 (see truxton_adapter.v; Demon's
 World is id 8, MOD 0x8080). Assembled ROMs (truxton.rom
-2,113,536 bytes, outzone.rom, hellfire.rom, zerowing.rom and
-zerowing1.rom 2,129,920 bytes each, fireshrk.rom and its
+2,113,536 bytes, outzone.rom, outzoneh.rom, hellfire.rom,
+hellfire1.rom, zerowing.rom and zerowing1.rom 2,129,920
+bytes each, fireshrk.rom and its
 alternatives 2,654,208 bytes each, demonwld*.rom 2,134,016
 bytes each including the TMS32010 DSP ROM, built from the
 user's own zips with the bundled MRAs) belong in
@@ -612,7 +613,7 @@ def outzone_preset():
     return preset
 
 
-def hellfire_preset():
+def hellfire_preset(variant="main"):
     # Hellfire (2P set, pcb 3) is horizontal: MOD carries no
     # vertical bit and no dipflip xor (0x8030), Flip Screen is the
     # game's own DIP (DSWA bit 1, cocktail flip, default OFF) and
@@ -625,6 +626,13 @@ def hellfire_preset():
     # Region right after Demo Sounds, service entry last. The
     # unused DSWA bit 0 and DSWB bit 15 are covered by the Service
     # Mode variable's mask so they cannot leak 1; no grey Default.
+    # Alternative (Syl, 2026-12-26): the 1P set (hellfire1),
+    # alternating players. Same board/layout; DSWA bit 0 becomes
+    # Cabinet (Upright default) and DSWB bit 15 Allow Continue
+    # (Yes default), mirroring Zero Wing (1P); Region keeps the
+    # fixed TJUMP bits 16,17 wiring with Japan default. Start
+    # Stage/Loop ride the same status bits, substituted at the
+    # 1P set's own RAM addresses (hellfire_stage, MOD 0x8038).
     variables = [
         # Coinage is region-conditional in MAME (the upstream MRA
         # ids flatten both tables: 7 ids for Coin A, 8 for Coin
@@ -676,6 +684,9 @@ def hellfire_preset():
         dip("Bonus Life", 4, 0xC00,
             [("70k 270k 200k+", 0x000), ("100k 350k 250k+", 0x400),
              ("100k Only", 0x800), ("200k Only", 0xC00)], 0),
+        # 1P set only: Allow Continue (DSWB bit 15, Yes default).
+        *([check("Allow Continue", 12, 15, 0, True)]
+          if variant == "1p" else []),
         # "No Hit" on the DIP sheet / upstream MRA, Invulnerability
         # in MAME: same DSWB bit 14 debug switch as every other
         # game, uniform label Invincibility (Syl, 2026-12-25).
@@ -689,25 +700,42 @@ def hellfire_preset():
         dip("Region", 11, 0xFF0000,
             [("Japan", 0x00000), ("USA", 0x10000),
              ("Europe", 0x20000)], 0),
+        # 1P set only: Cabinet (DSWA bit 0, Upright default),
+        # in the display group before Flip Screen.
+        *([dip("Cabinet", 8, 0x1,
+               [("Cocktail", 0), ("Upright", 1)], 1)]
+          if variant == "1p" else []),
         check("Flip Screen", 9, 1, 2, False),
         # Service Mode (DSWA bit 2, "Test Mode" in the upstream
-        # MRA); mask also covers the unused DSWA bit 0 and DSWB
-        # bit 15, forced 0 in both states.
+        # MRA); on the main set the mask also covers the unused
+        # DSWA bit 0 and DSWB bit 15, forced 0 in both states.
+        # On the 1P set those bits are Cabinet / Allow Continue.
         {"name": "Service Mode", "id": 10, "type": "check",
          "enabled": True, "persist": True, "address": "0xfa000000",
-         "mask": hex((~(0x8005)) & 0xFFFFFFFF), "defaultval": 0,
-         "value": 4, "value_off": 0},
+         "mask": hex((~(0x0004 if variant == "1p"
+                        else 0x8005)) & 0xFFFFFFFF),
+         "defaultval": 0, "value": 4, "value_off": 0},
     ]
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
-    validate_interact_preset(
-        preset,
-        ["Coin A", "Coin B", "Difficulty", "Turbo Shot",
-         "Start Stage", "Start Loop", "Lives", "Bonus Life",
-         "Invincibility", "Demo Sounds", "Region",
-         "Flip Screen", "Service Mode"],
-        0x000000,  # DSWA=00 DSWB=00 TJUMP=00 (Japan)
-        rotate_default=None)  # horizontal: no Rotate screen entry
+    if variant == "1p":
+        validate_interact_preset(
+            preset,
+            ["Coin A", "Coin B", "Difficulty", "Turbo Shot",
+             "Start Stage", "Start Loop", "Lives", "Bonus Life",
+             "Allow Continue", "Invincibility", "Demo Sounds",
+             "Region", "Cabinet", "Flip Screen", "Service Mode"],
+            0x000001,  # DSWA=01 DSWB=00 TJUMP=00 (Japan, Upright)
+            rotate_default=None)
+    else:
+        validate_interact_preset(
+            preset,
+            ["Coin A", "Coin B", "Difficulty", "Turbo Shot",
+             "Start Stage", "Start Loop", "Lives", "Bonus Life",
+             "Invincibility", "Demo Sounds", "Region",
+             "Flip Screen", "Service Mode"],
+            0x000000,  # DSWA=00 DSWB=00 TJUMP=00 (Japan)
+            rotate_default=None)  # horizontal: no Rotate entry
     region = next(v for v in variables if v["name"] == "Region")
     region_options = [(o["name"], int(o["value"], 16))
                       for o in region["options"]]
@@ -1326,6 +1354,26 @@ MRA_OUTZONE = """<misterromdescription>
 </misterromdescription>
 """
 
+# Out Zone (Harder) alternative MRA (Syl, 2026-12-26): same
+# board/layout/MOD and switches as the main set; only the
+# program pair differs. Mind the map order: in MAME the
+# harder parts sit at the opposite offsets from the main
+# set's (tp_018_07h at maincpu offset 0, tp_018_08h at
+# offset 1), so 07h takes map 01 and 08h map 10 -- the
+# reverse of the main set's 08/07 naming. The RAM layout
+# and start handler are byte-identical to the main set's,
+# so Start Stage/Loop substitution works unchanged.
+MRA_OUTZONEH = (MRA_OUTZONE
+    .replace("<name>Out Zone</name>",
+             "<name>Out Zone (Harder)</name>")
+    .replace("<setname>outzone</setname>",
+             "<setname>outzoneh</setname>")
+    .replace('zip="outzone.zip"', 'zip="outzoneh.zip"')
+    .replace('<part name="tp_018_08.bin" crc="127a38d7" map="01"/>',
+             '<part name="tp_018_07h.6h" crc="0c2ac02d" map="01"/>')
+    .replace('<part name="tp_018_07.bin" crc="9704db16" map="10"/>',
+             '<part name="tp_018_08h.6f" crc="ca7e48aa" map="10"/>'))
+
 # Hellfire part names below are the merged hellfire.zip names
 # (b90_14.10m etc); the upstream MRA names the same CRCs
 # b90_14.0, b90_15.1, ... Coin ids are the Japan table only: the
@@ -1394,6 +1442,35 @@ MRA_HELLFIRE = """<misterromdescription>
     </rom>
 </misterromdescription>
 """
+
+# Hellfire (1P set) alternative MRA (Syl, 2026-12-26): same
+# layout as the 2P set in this core (audio at 0x200000, total
+# 0x208000); only the program pair and the Cabinet / Allow
+# Continue switches differ. Region keeps the fixed TJUMP
+# bits 16,17 wiring (Japan default), inherited from the main
+# set's correction. Rotation is Horizontal (the main set's
+# MRA still says Vertical (CCW), a metadata leftover).
+MRA_HELLFIRE1 = (MRA_HELLFIRE
+    .replace("<name>Hellfire (2P Set)</name>",
+             "<name>Hellfire (1P Set)</name>")
+    .replace("<setname>hellfire</setname>",
+             "<setname>hellfire1</setname>")
+    .replace("<rotation>Vertical (CCW)</rotation>",
+             "<rotation>Horizontal</rotation>")
+    .replace('<switches default="00,00,00,00,00,00,00,00">',
+             '<switches default="01,00,00,00,00,00,00,00">\n'
+             '        <dip name="Cabinet" bits="0" '
+             'ids="Cocktail,Upright"/>')
+    .replace('<dip name="Region" bits="16,17" ids="Japan,USA,Europe,Europe"/>',
+             '<dip name="Allow Continue" bits="15" '
+             'ids="Yes,No"/>\n'
+             '        <dip name="Region" bits="16,17" '
+             'ids="Japan,USA,Europe,Europe"/>')
+    .replace('zip="hellfire.zip"', 'zip="hellfire1.zip"')
+    .replace('<part name="b90_14.10m" crc="101df9f5"',
+             '<part name="b90_01.10m" crc="034966d3"')
+    .replace('<part name="b90_15.9m" crc="e67fd452"',
+             '<part name="b90_02.9m" crc="06dd24c7"'))
 
 # Zero Wing MRA follows the upstream 2P-set MRA; coin ids are the
 # USA table only (the upstream ids flatten MAME's
@@ -2180,8 +2257,10 @@ def main():
                            "Tatsujin, Out Zone, Hellfire, Fire "
                            "Shark, Zero Wing, Demon's World, "
                            "Vimana and Rally Bike / "
-                           "Dash Yarou, with Zero Wing (1P), "
-                           "Same! Same! Same!, Korea, Demon's "
+                           "Dash Yarou, with Out Zone "
+                           "(Harder), Hellfire (1P), Zero Wing "
+                           "(1P), Same! Same! Same!, Korea, "
+                           "Demon's "
                            "World set and Vimana (Japan) "
                            "alternatives) for the "
                            "Analogue "
@@ -2272,6 +2351,23 @@ def main():
          MRA_ZEROWING1,
          lambda: zerowing_preset("1p"), INPUT_ZEROWING,
          "_alternatives/"),
+        # Out Zone (Harder) alternative (Syl, 2026-12-26):
+        # same MOD 0x8025 and preset as the main set (same
+        # RAM layout and start handler, so Turbo Shot,
+        # Invincibility, Start Stage/Loop and Pause all ride
+        # along), mirrored presets under _alternatives/.
+        ("Out Zone (Harder)", "outzoneh.rom", "0x8025",
+         MRA_OUTZONEH, outzone_preset, INPUT,
+         "_alternatives/"),
+        # Hellfire (1P) alternative (Syl, 2026-12-26):
+        # alternating players; MOD bit 3 (0x8038) flags the
+        # 1P set's different RAM layout for the Start
+        # Stage/Loop substitution (hellfire_stage), like
+        # Zero Wing (1P).
+        ("Hellfire (1P)", "hellfire1.rom", "0x8038",
+         MRA_HELLFIRE1,
+         lambda: hellfire_preset("1p"), INPUT_HELLFIRE,
+         "_alternatives/"),
         # Fire Shark alternatives (Syl's curated four,
         # 2026-12-24): same MOD 0x8055, mirrored presets under
         # _alternatives/ like Salamander's version J.
@@ -2344,8 +2440,10 @@ def main():
         "(Assets/toaplan1/common/).\n"
         "Build them from your own zips with the MRAs next to the\n"
         "instance JSONs: truxton.rom 2,113,536 bytes (0x204000),\n"
-        "outzone.rom 2,129,920 bytes (0x208000),\n"
-        "hellfire.rom 2,129,920 bytes (0x208000),\n"
+        "outzone.rom and outzoneh.rom 2,129,920 bytes\n"
+        "(0x208000) each,\n"
+        "hellfire.rom and hellfire1.rom 2,129,920 bytes\n"
+        "(0x208000) each,\n"
         "zerowing.rom and zerowing1.rom 2,129,920 bytes\n"
         "(0x208000) each,\n"
         "fireshrk.rom 2,654,208 bytes (0x288000), and the Fire\n"
@@ -2414,6 +2512,31 @@ def main():
             hellfire_region.get("bits") != "16,17" or \
             hellfire_region.get("ids") != "Japan,USA,Europe,Europe":
         sys.exit("Hellfire MRA Region must use TJUMP bits 16,17")
+    hellfire1_mra = ET.fromstring(
+        files[f"Assets/{PLATFORM}/{CORE}/_alternatives/"
+              "Hellfire (1P).mra"])
+    hellfire1_region = hellfire1_mra.find(
+        "./switches/dip[@name='Region']")
+    if hellfire1_region is None or \
+            hellfire1_region.get("bits") != "16,17" or \
+            hellfire1_region.get("ids") != "Japan,USA,Europe,Europe":
+        sys.exit("Hellfire (1P) MRA Region must use TJUMP "
+                 "bits 16,17")
+    # Alternatives added 2026-12-26: instance, MRA and both
+    # mirrored presets must all be present (Syl's approval:
+    # Out Zone Harder + Hellfire 1P, curated set only).
+    for alt_name in ("Out Zone (Harder)", "Hellfire (1P)"):
+        for path in (
+                f"Assets/{PLATFORM}/{CORE}/_alternatives/"
+                f"{alt_name}.json",
+                f"Assets/{PLATFORM}/{CORE}/_alternatives/"
+                f"{alt_name}.mra",
+                f"Presets/{CORE}/Input/{PLATFORM}/{CORE}/"
+                f"_alternatives/{alt_name}.json",
+                f"Presets/{CORE}/Interact/{PLATFORM}/{CORE}/"
+                f"_alternatives/{alt_name}.json"):
+            if path not in files:
+                sys.exit(f"alternative file missing: {path}")
     # Dash menu names (Syl, 2026-12-26): U+2215 DIVISION
     # SLASH does not render in the PocketOS font, so the
     # instance, MRA and both preset filenames use " - ";

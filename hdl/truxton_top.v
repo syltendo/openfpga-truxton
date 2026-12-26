@@ -209,7 +209,8 @@ wire [15:0] core_ioctl_index;
 wire [15:0] joy0, joy1;
 wire [ 7:0] sw0, sw1, sw2;
 wire [ 3:0] pcb;
-wire        samesame_1p, zw_1p, turbo_suspend_p1, turbo_suspend_p2;
+wire        samesame_1p, zw_1p, hf_1p, turbo_suspend_p1,
+            turbo_suspend_p2;
 wire        turbo_68k, swap_p1p2, scroll_debug, status19;
 wire [ 1:0] opl2_volume;
 wire [ 3:0] hs_offset, vs_offset, hs_width, vs_width;
@@ -417,6 +418,7 @@ truxton_adapter u_adapter(
     .pcb              ( pcb              ),
     .samesame_1p      ( samesame_1p      ),
     .zw_1p            ( zw_1p            ),
+    .hf_1p            ( hf_1p            ),
     .turbo_68k        ( turbo_68k        ),
     .opl2_volume      ( opl2_volume      ),
     .swap_p1p2        ( swap_p1p2        ),
@@ -636,6 +638,7 @@ toaplan_v1 u_core(
     // does not reboot (free status bit, like Turbo Shot).
     .disable_red_flash ( status[19]  ),
     .zw_1p          ( zw_1p          ),
+    .hf_1p          ( hf_1p          ),
     .zerowing_in_game ( zerowing_in_game ),
     .hellfire_in_game ( hellfire_in_game ),
     .outzone_in_game ( outzone_in_game ),

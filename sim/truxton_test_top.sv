@@ -170,6 +170,11 @@ toaplan_v1 u_core
 `else
     .zw_1p(1'b0),
 `endif
+`ifdef HF_1P
+    .hf_1p(1'b1),
+`else
+    .hf_1p(1'b0),
+`endif
     .zerowing_in_game(),
     .hellfire_in_game(),
     .outzone_in_game(),

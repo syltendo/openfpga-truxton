@@ -5,7 +5,11 @@
 // demo's own checkpoint+stage long copy (ROM 0x1686), a
 // stage-clear increment, the join/continue copy into the
 // player struct (ROM 0xfac), Loop-only and Stage 1 / Loop 1
-// (no substitution).
+// (no substitution). The 1P set (Syl, 2026-12-26) replays
+// its own handler (ROM 0x17d0: flag/state long 0x00020005,
+// both checkpoints cleared, debug word copied into both
+// stage words, both loop words cleared), its demo copy
+// (ROM 0x19a0) and a stage-clear increment.
 // Run: iverilog -o /tmp/tb_hfstage sim/tb_hellfire_stage.v \
 //        hdl/hellfire_stage.v && vvp /tmp/tb_hfstage
 `timescale 1ns/1ps
@@ -13,6 +17,7 @@ module tb_hellfire_stage;
     reg        clk = 0;
     reg        rst = 1;
     reg        en = 1;
+    reg        is_1p = 0;
     reg  [2:0] stage = 0;
     reg  [1:0] loop_sel = 0;
     reg        cpu_cen = 0;
@@ -26,6 +31,7 @@ module tb_hellfire_stage;
     integer errors = 0;
 
     hellfire_stage dut(.clk(clk), .rst(rst), .en(en),
+                       .is_1p(is_1p),
                        .stage(stage), .loop_sel(loop_sel),
                        .cpu_cen(cpu_cen), .ram_wr(ram_wr),
                        .ram_word_wr(ram_word_wr),
@@ -71,6 +77,12 @@ module tb_hellfire_stage;
                CHK   = 23'h02132b, STAGE = 23'h02132c,
                LOOP  = 23'h02132d,
                P1CHK = 23'h02131d, P1STAGE = 23'h02131e;
+    // 1P set word addresses.
+    localparam FLAG1  = 23'h021207, STATE1 = 23'h021208,
+               CHK1   = 23'h02121e, STAGE1 = 23'h02121f,
+               LOOP1  = 23'h021220,
+               CHK1B  = 23'h021240, STAGE1B = 23'h021241,
+               LOOP1B = 23'h021242;
 
     initial begin
         @(posedge clk); @(negedge clk); rst = 0;
@@ -128,8 +140,44 @@ module tb_hellfire_stage;
         wr(STAGE, 16'd0, 0, 0, "stage stock");
         wr(LOOP, 16'd0, 0, 0, "loop stock");
 
+        // --- 1P set: Stage 4 / Loop 2, both players ---
+        is_1p = 1; stage = 3; loop_sel = 1;
+        wr(FLAG1, 16'h0002, 0, 0, "1p flag write");
+        wr(STATE1, 16'd5, 0, 0, "1p state 5");
+        check_in_game(1, "1p in game state 5");
+        wr(CHK1, 16'd0, 0, 0, "1p checkpoint clear");
+        wr(CHK1B, 16'd0, 0, 0, "1p checkpoint clear p2");
+        wr(STAGE1, 16'd0, 1, 16'd3, "1p stage subst 4");
+        wr(STAGE1B, 16'd0, 1, 16'd3, "1p stage subst 4 p2");
+        wr(LOOP1, 16'd0, 1, 16'd1, "1p loop subst 2");
+        wr(LOOP1B, 16'd0, 1, 16'd1, "1p loop subst 2 p2");
+        // Disarmed after the second loop clear.
+        wr(STAGE1, 16'd0, 0, 0, "1p disarmed stage");
+        wr(LOOP1B, 16'd0, 0, 0, "1p disarmed loop");
+        // Stage clear increment (ROM 0x4376/0x4388).
+        wr(CHK1, 16'd0, 0, 0, "1p clear checkpoint");
+        wr(STAGE1, 16'd4, 0, 0, "1p stage increment");
+        wr(LOOP1, 16'd2, 0, 0, "1p loop increment");
+
+        // --- 1P attract demo: flag set, own stage copy ---
+        wr(FLAG1, 16'h0080, 0, 0, "1p demo flag set");
+        wr(STATE1, 16'd0, 0, 0, "1p demo state 0");
+        check_in_game(0, "1p demo not in game");
+        wr(CHK1, 16'd2, 0, 0, "1p demo checkpoint copy");
+        wr(STAGE1, 16'd0, 0, 0, "1p demo stage copy");
+        wr(LOOP1, 16'd0, 0, 0, "1p demo loop clear");
+
+        // --- 1P Stage 1 / Loop 1: stock ---
+        stage = 0; loop_sel = 0;
+        wr(FLAG1, 16'h0002, 0, 0, "1p flag stock");
+        wr(STATE1, 16'd5, 0, 0, "1p state stock");
+        wr(STAGE1, 16'd0, 0, 0, "1p stage stock");
+        wr(STAGE1B, 16'd0, 0, 0, "1p stage stock p2");
+        wr(LOOP1, 16'd0, 0, 0, "1p loop stock");
+        wr(LOOP1B, 16'd0, 0, 0, "1p loop stock p2");
+
         // --- Other pcb: en low, nothing happens ---
-        en = 0; stage = 3; loop_sel = 1;
+        en = 0; is_1p = 0; stage = 3; loop_sel = 1;
         wr(FLAG, 16'h0000, 0, 0, "flag other pcb");
         wr(STATE, 16'd6, 0, 0, "state other pcb");
         wr(STAGE, 16'd0, 0, 0, "stage other pcb");

@@ -59,9 +59,11 @@ module toaplan_v1
     output wire        zerowing_in_game,
     // Hellfire Start Stage / Start Loop (Syl, 2026-12-26):
     // same free status bits (stage 0-5 = Stage 1-6, loop
-    // 0-2 = Loop 1-3); hellfire_in_game reports a real game
+    // 0-2 = Loop 1-3); hf_1p (MOD bit 3) selects the 1P
+    // set's RAM layout; hellfire_in_game reports a real game
     // (demo excluded) for the auto-start. See
     // hellfire_stage.v.
+    input  wire        hf_1p,
     output wire        hellfire_in_game,
     // Out Zone Start Stage / Start Loop (Syl, 2026-12-26):
     // same free status bits (stage 0-6 = Stage 1-7, loop
@@ -2369,6 +2371,7 @@ hellfire_stage u_hellfire_stage(
     .clk           ( clk_sys                  ),
     .rst           ( reset                    ),
     .en            ( pcb == pcb_hellfire      ),
+    .is_1p         ( hf_1p                    ),
     .stage         ( start_stage[2:0]         ),
     .loop_sel      ( start_loop               ),
     .cpu_cen       ( clk_10M                  ),
