@@ -1,0 +1,42 @@
+Toaplan V1 for Analogue Pocket
+Copyright (C) 2026 Sylvain Joly (syltendo) and contributors
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+Third-party components
+----------------------
+
+- Toaplan V1 MiSTer core (zerowing) by Erin Olafson (va7deo):
+  GNU General Public License, version 2 or later in the source
+  headers; the upstream repository carries the GPL-2.0 licence
+  text. Combined here with GPL-3.0-or-later components, this
+  project is distributed under GPL-3.0-or-later.
+- jtframe Pocket framework by Jose Tejada Gomez (Jotego):
+  GPL-3.0-or-later. Source headers in pocket/.
+- OPL2 implementation by Greg Taylor and contributors:
+  GNU Lesser General Public License, version 3 or later.
+  Source headers in src/shared/opl2/ and src/extract/.
+- T80 Z80 core by Daniel Wallner, Sorgelig and contributors:
+  BSD-style licence, reproduced in the source headers in
+  src/vhdl/t80/.
+- FX68K 68000 core by Jorge Cwik, included through the upstream
+  Toaplan V1 core: see the source headers in src/shared/fx68k/.
+- IKA32010 TMS32010 DSP by Raki: BSD-2-Clause, full text in
+  src/shared/ika32010/LICENSE.
+
+The platform image (Platforms/_images/toaplan1.bin) is by
+dyreschlock and is used with his permission, credited to him;
+it is not covered by the licence above.
+
+No game ROMs are included in this distribution.

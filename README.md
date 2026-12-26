@@ -1,120 +1,68 @@
-# Toaplan V1 (openfpga-truxton)
+# Toaplan V1 for Analogue Pocket
 
-Port of the **Toaplan V1** arcade hardware to the Analogue Pocket
-(Truxton / Tatsujin hardware-tested, Out Zone, Hellfire, Fire
-Shark, Zero Wing, Demon's World, Vimana and Rally Bike
-added 2026-12-24/25;
-one core,
-`syltendo.Toaplan V1`, platform `toaplan1`,
-game selected per instance), based on Erin Olafson's (va7deo)
-MiSTer core [zerowing](https://github.com/va7deo/zerowing) (GPLv3 — this project
-inherits the same license; the OPL2 implementation is LGPLv3+, T80 is
-BSD-like, the TMS32010 DSP is IKA32010 (BSD-2-Clause), see the
-source headers).
+This is my Analogue Pocket core for Toaplan's V1 arcade hardware. The first release plays seven of the games made for that board, each as its own entry in the Pocket library:
 
-Status: **prototype, hardware tested working 2026-12-24** (loading,
-attract, orientation, coin/start, gameplay) — mechanical extraction
-of the game logic into a self-contained `toaplan_v1` module, proven
-by a cycle-level parity bench against the unmodified MiSTer core in
-simulation (Jalon 1), plus an APF top (`hdl/truxton_top.v`, 70 MHz
-PLL, Quartus project in `syn/`). Fit and timing on the Pocket
-Cyclone V are proven by CI (`.github/workflows/compile.yml`, run
-51662960159, 2026-12-24): 7,402 / 18,480 ALMs (40%), 178 / 308 RAM
-blocks (58%), worst setup slack +0.781 ns and worst hold slack
-+0.277 ns (slow 85 °C model; every corner positive). Getting there
-meant moving the program/tile cache tags into synchronous block RAM
-(the original asynchronously read tag arrays mapped to registers
-behind 1024:1 muxes and alone exceeded the part), constraining the
-SDRAM read-data capture and the Pocket bridge CDC paths for this
-top's hierarchy, pipelining the single-channel audio gain stage,
-and advancing the SDRAM clock from -90° to -120°.
-`pocket/package.py` assembles a prototype package (core, instance,
-MRA, presets; no ROMs). The game pauses while the Pocket menu is
-open, with the frozen image dimmed to 25% brightness behind the
-menu (prototype 2026-12-25, hardware test pending), and a
-persistent **Turbo Shot**
-setting (Off by default, after Difficulty) pulses a held Shot one
-frame in five (~11.5 Hz); the second button (Bomb, or Shot
-Direction in Hellfire, Shield in Zero Wing) is never pulsed.
-Demon's World has no Turbo Shot setting: its PCB already has a
-native Rapid Shot button.
-On Fire Shark and Truxton the setting is **Turbo Shot
-(smart)**: the pulse train suspends itself while Fire Shark's
-red flamethrower (it needs Shot held steady to reach full
-length) or Truxton's blue homing weapon (releasing Shot
-destroys it) is equipped, and resumes for the other weapons,
-simulation-proven 2026-12-25, hardware test pending.
-Truxton also has non-persistent **Start Stage** (1 Blue,
-Yellow, and Red; 2 Orchid and Purple; 3 Poison Asteroid;
-4 Galaxy Pool; 5 Magman Asteroid) and
-**Start Loop** (1–3) settings after Turbo Shot, simulation-proven
-2026-12-25 (Stage 3 / Loop 2); changing Stage or Loop reboots
-the game like a DIP change (stretched reset, truxton_reset) and
-then goes straight into the chosen stage, skipping the boot
-warning and title screen (truxton_autostart; first version
-still showed both on hardware, reworked 2026-12-25 with a
-longer warning-skip hold and a sequence that waits for the
-menu to close and survives a menu-exit reset; that build
-still showed both, so the trigger was made robust against
-transient Service/DIP gating on menu exit -- change latched
-regardless, cancellation only after a sustained 60 frames),
-hardware retest pending. Truxton also has a persistent
-**Invincibility** setting (Off by default, after Allow Continue),
-like the other games: it has no dedicated DIP switch (that bit
-is DIP Display), so it forces the Test Mode switch in a real
-game only, the game's no-death debug, never at boot and never
-in the attract demo, where that switch would enter the service
-menu; toggling it does not reboot.
-Service Mode and DIP Display share one **Service / DIP Display**
-list entry (Off / Service Mode / DIP Display / Both) so the menu
-stays within the 16-setting limit; they remain separate
-switches, and the MRA keeps them as separate DIP entries.
-Hellfire and Zero Wing are horizontal: Shot on B, Shot Direction
-(Hellfire) or Shield (Zero Wing) on A, no Rotate screen setting.
-Zero Wing also has a (1P) alternative (alternating players,
-checkpoints, Cabinet and Allow Continue settings, Region
-Japan/USA/Europe), next to the four Fire Shark alternatives (Same! Same!
-Same! 2P and 1P, Fire Shark Korea easier and harder).
-Both Zero Wing sets have a persistent **Disable Red Flash**
-setting after Turbo Shot (Off by default): the arcade game
-flashes the screen solid red for one frame on every kill, and
-turning the setting on removes that flash without rebooting.
-Demon's World is horizontal too: Shot on B, Jump on A, Rapid
-Shot on X, no Rotate screen setting; its TMS32010 protection
-DSP runs the unpatched program (DSP ROM appended to the .rom),
-simulation-proven 2026-12-25, hardware test pending. Set 1 is
-the main instance, Sets 2-5 are alternatives.
-Rally Bike / Dash Yarou is vertical: Accelerator on B,
-Brake on A, Rotate screen ON by default, no Turbo Shot; its
-sprite attributes are a directly mapped RAM, unlike the other
-games. It launched rotated 90 degrees on hardware
-2026-12-25 because it was declared horizontal; fixed, with
-the Region label uniform like the other games (Region /
-Region Notice everywhere, no Territory), hardware retest
-pending.
-Vimana is vertical like Fire Shark: Shot on B, Bomb on A,
-Rapid Shot on X, Region Japan/USA/Europe/
-Hong Kong/Korea/Taiwan (Europe default on the World set);
-the Japan set is an alternative. There is no Turbo Shot
-setting: Shot B is tap for the twin shot or hold to charge,
-so rapid fire is the separate X button instead (Syl,
-2026-12-25). Vimana works on hardware; Rapid Shot retest
-pending.
-No ROMs are included and there is no release yet.
+- **Truxton / Tatsujin**
+- **Out Zone**
+- **Hellfire**
+- **Fire Shark**, with Same! Same! Same! (2P and 1P) and the two Korean versions in Alternatives
+- **Zero Wing**, with the 1P version in Alternatives
+- **Demon's World**, with Sets 2 to 5 in Alternatives
+- **Vimana**, with the Japanese version in Alternatives
 
-Layout:
+Rally Bike / Dash Yarou is not included in this first release.
 
-- `src/orig/` — working copy of zerowing.sv + the OPL2 package as shipped
-  (CDC enabled), used as the parity reference. The frozen upstream is
-  kept outside this repo and never modified.
-- `src/shared/` — sources shared verbatim by both DUTs (video_timing,
-  chip_select, rom_controller, caches, fx68k, T80/OPL2 sources, mixer).
-- `src/extract/` — the extracted `toaplan_v1` and its OPL2 package
-  variant (sample DAC CDC disabled).
-- `sim/` — the parity bench (Verilator): testbench, IOCTL pump, hps_io /
-  PLL / arcade_video / screen_rotate bench substitutions, behavioral
-  dual-port RAM and SDRAM chip models, build/run Makefile, trace
-  comparator.
+## Installing
 
-See **SIM.md** for the bench architecture, every documented substitution
-and adaptation, and the exact build/run commands.
+Unzip the release at the root of your Pocket SD card. No ROMs are included. Your `.rom` files go in `Assets/toaplan1/common/`; the MRA files are next to the game entries in `Assets/toaplan1/syltendo.Toaplan V1/` (and its `_alternatives/` folder) if you need to build a ROM from your own MAME set. A README in `Assets/toaplan1/common/` lists the expected file names and sizes.
+
+The platform image is by **dyreschlock**, used with his permission and credited to him. Thank you!
+
+## Controls
+
+Coin is on Select and Start is on Start in every game.
+
+| Game | B | A | X |
+| --- | --- | --- | --- |
+| Truxton / Tatsujin | Shot | Bomb | |
+| Out Zone | Shot | Bomb | |
+| Hellfire | Shot | Shot Direction | |
+| Fire Shark and alternatives | Shot | Bomb | |
+| Zero Wing and Zero Wing (1P) | Shot | Shield | |
+| Demon's World and sets | Shot | Jump | Rapid Shot |
+| Vimana and Vimana (Japan) | Shot | Bomb | Rapid Shot |
+
+## Settings
+
+Each game has its own settings menu with the arcade DIP switches, named in plain words: coinage, Difficulty (Easy / Normal (default) / Hard / Very Hard), lives, bonus life, Region, cabinet, demo sounds, flip screen and service mode where the board has them. The vertical games (Truxton, Out Zone, Fire Shark and Vimana) also have **Rotate screen**, on by default so the picture is upright on the Pocket screen. Turn it off if you play docked on a physically rotated screen (TATE), and use Flip Screen to pick the rotation direction. There is no separate handheld/docked profile, so remember to turn Rotate screen back on afterwards.
+
+A few additions of mine, all off by default:
+
+- **Turbo Shot** (Out Zone, Hellfire, Zero Wing): holding Shot pulses it about 11.5 times a second. The second button is never pulsed.
+- **Turbo Shot (smart)** (Truxton, Fire Shark and alternatives): same idea, but the pulsing suspends itself while a weapon needs Shot held steady — Truxton's blue homing weapon and Fire Shark's red flamethrower — and resumes with the other weapons.
+- **Start Stage** and **Start Loop** (Truxton): start at any of the five stages (1 Blue, Yellow, and Red; 2 Orchid and Purple; 3 Poison Asteroid; 4 Galaxy Pool; 5 Magman Asteroid) and loops 1 to 3. These two settings are not saved: every launch starts at Stage 1, Loop 1 unless you change them again. Changing them reboots the game.
+- **Invincibility** (every game): the board's no-death debug switch, under one clear name.
+- **Disable Red Flash** (Zero Wing and Zero Wing (1P)): removes the one-frame solid red flash the arcade game shows on every kill.
+
+Demon's World and Vimana have no Turbo Shot setting: Demon's World already had a native Rapid Shot button on the PCB, and in Vimana Shot is tap for the twin shot or hold to charge, so rapid fire is the separate X button in both games.
+
+The game pauses while the Pocket menu is open, on a plain black background, and resumes when you close it.
+
+## Known limits
+
+This is a first release. I tested the games on my own Pocket, but not every alternative, region and setting through a full playthrough, and I can't guarantee everything works perfectly through every game.
+
+## Credits and licence
+
+The core itself is not mine: it's a Pocket port of Erin Olafson's (va7deo) MiSTer Toaplan V1 core, [zerowing](https://github.com/va7deo/zerowing), built on Jotego's jtframe framework for the Pocket side. The platform image is by dyreschlock, used with his permission and credited to him. I'm not a developer. AI tools took charge of the technical side, and I did the hardware testing and the choices.
+
+This project is free software under the GNU General Public License, version 3 or later; see [LICENSE](LICENSE) and [NOTICE](NOTICE) for the third-party components and their licences. The platform image is not covered by that licence. No game ROMs are included.
+
+## Source layout
+
+- `src/orig/` — working copy of the upstream MiSTer core used as the parity reference.
+- `src/shared/` — sources shared by the reference and Pocket builds.
+- `src/extract/` — the extracted Toaplan V1 game logic used by the Pocket core.
+- `hdl/` — the Analogue Pocket top level and the additions described above.
+- `pocket/` — jtframe Pocket framework sources and `package.py`, which assembles the release zip without ROMs.
+- `sim/` — simulation benches. See [SIM.md](SIM.md) for the bench architecture and commands.

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Assemble a Toaplan V1 Pocket prototype package (no ROMs).
+"""Assemble the Toaplan V1 Pocket release package (no ROMs).
 
 Usage:
-    package.py --rbf pocket.rbf --icon icon.bin --out toaplan1-pocket-prototype.zip
+    package.py --rbf pocket.rbf --icon icon.bin \
+        --platform-image toaplan1.bin --out toaplan1-pocket-v0.1.0.zip
 
 The bitstream comes from CI (syn/output_files/pocket.rbf). APF wants
 an RBF_R: the same bitstream with the bits of every byte reversed --
@@ -30,7 +31,7 @@ import zipfile
 PLATFORM = "toaplan1"
 CORE = "syltendo.Toaplan V1"
 VERSION = "0.1.0"
-DATE = "2026-12-25"
+DATE = "2026-12-26"
 
 
 def dumps(obj):
@@ -1905,6 +1906,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--rbf", required=True)
     ap.add_argument("--icon", required=True)
+    ap.add_argument("--platform-image")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
@@ -1925,6 +1927,13 @@ def main():
         icon = f.read()
     if len(icon) != 2592:
         sys.exit(f"icon.bin must be 2592 bytes, got {len(icon)}")
+    platform_image = None
+    if args.platform_image:
+        with open(args.platform_image, "rb") as f:
+            platform_image = f.read()
+        if len(platform_image) != 171930:
+            sys.exit("platform image must be 171930 bytes, got "
+                     f"{len(platform_image)}")
     bitstream_name = "toaplan1.rbf_r"
     assert len(bitstream_name) <= 15
 
@@ -1934,17 +1943,17 @@ def main():
             "platform_ids": [PLATFORM], "shortname": "Toaplan V1",
             "description": "Toaplan V1 arcade games (Truxton / "
                            "Tatsujin, Out Zone, Hellfire, Fire "
-                           "Shark, Zero Wing, Demon's World, Vimana, "
-                           "Rally Bike, with Zero Wing (1P), "
+                           "Shark, Zero Wing, Demon's World and "
+                           "Vimana, with Zero Wing (1P), "
                            "Same! Same! Same!, Korea, Demon's "
                            "World set and Vimana (Japan) "
                            "alternatives) for the "
                            "Analogue "
                            "Pocket, a Pocket port of Erin Olafson's "
                            "(va7deo) MiSTer core, built on Jotego's "
-                           "jtframe framework. Prototype; pauses "
-                           "with the game image dimmed while the "
-                           "Pocket menu is open.",
+                           "jtframe framework. Pauses on a plain "
+                           "black background while the Pocket "
+                           "menu is open.",
             "author": "syltendo",
             "url": "https://github.com/syltendo/openfpga-truxton",
             "version": VERSION, "date_release": DATE,
@@ -2001,13 +2010,12 @@ def main():
     # Input preset (button names are per instance; the shared
     # core input.json keeps Shot/Bomb), subdirectory, button map
     games = [
-        # Syl, 2026-12-26: "Truxton / Tatsujin" in the game
-        # menu. The menu label is the instance filename, and a
-        # real "/" would make a subfolder, so the filename uses
-        # U+2215 DIVISION SLASH (∕), which reads as a slash.
-        # Same for Rally Bike / Dash Yarou below. Hardware
-        # check pending: PocketOS font must render the glyph.
-        ("Truxton ∕ Tatsujin", "truxton.rom", "0x8045", MRA,
+        # Menu names use " - " (Syl, 2026-12-26): U+2215
+        # DIVISION SLASH does not render in the PocketOS font,
+        # and a real "/" in the instance filename would make
+        # a subfolder. Same for Rally Bike - Dash Yarou when
+        # it returns after v0.1.0.
+        ("Truxton - Tatsujin", "truxton.rom", "0x8045", MRA,
          truxton_preset, INPUT, ""),
         ("Out Zone", "outzone.rom", "0x8025", MRA_OUTZONE,
          outzone_preset, INPUT, ""),
@@ -2077,8 +2085,9 @@ def main():
         ("Vimana (Japan)", "vimanaj.rom", "0x8065", MRA_VIMANAJ,
          lambda: vimana_preset(0), INPUT_VIMANA, "_alternatives/",
          "0xFFF201"),
-        ("Rally Bike ∕ Dash Yarou", "rallybik.rom", "0x8075",
-         MRA_RALLYBIKE, rallybike_preset, INPUT_RALLYBIKE, ""),
+        # Rally Bike is deliberately omitted from v0.1.0
+        # (Syl, 2026-12-26): seven games for the first release,
+        # Rally Bike can follow once hardware-validated.
     ]
     platform_json = {"platform": {"category": "Arcade Multi",
                                   "name": "Toaplan V1", "year": 1988,
@@ -2104,18 +2113,20 @@ def main():
         "demonwld4.rom, 2,134,016 bytes each (0x209000,\n"
         "including the TMS32010 DSP ROM), and Vimana\n"
         "vimana.rom and vimanaj.rom, 2,654,208 bytes each\n"
-        "(0x288000), and Rally Bike rallybik.rom,\n"
-        "2,113,536 bytes (0x204000).\n"
+        "(0x288000).\n"
         "No ROM is included in this package.\n")
     license_text = (
-        "Toaplan V1 Pocket core -- prototype.\n\n"
-        "Based on Erin Olafson's (va7deo) MiSTer Toaplan V1 core\n"
-        "(zerowing), GPLv3; this project inherits the same license.\n"
-        "The OPL2 implementation is LGPLv3+, T80 is BSD-like, the\n"
-        "TMS32010 DSP is IKA32010 by Raki (BSD-2-Clause, license in\n"
-        "src/shared/ika32010/LICENSE), and the Pocket framework is\n"
-        "Jotego's jtframe (GPLv3). See the source\n"
-        "headers in https://github.com/syltendo/openfpga-truxton\n")
+        "Toaplan V1 Pocket core.\n\n"
+        "Free software under the GNU General Public License,\n"
+        "version 3 or later. Based on Erin Olafson's (va7deo)\n"
+        "MiSTer Toaplan V1 core (zerowing) and Jotego's jtframe\n"
+        "framework. Third-party components keep their own\n"
+        "licences (OPL2 LGPLv3+, T80 BSD-style, IKA32010\n"
+        "BSD-2-Clause). Full licence text and notices:\n"
+        "https://github.com/syltendo/openfpga-truxton\n\n"
+        "The platform image is by dyreschlock, used with his\n"
+        "permission and credited to him; it is not covered by\n"
+        "the licence above. No game ROMs are included.\n")
 
     files = {
         f"Assets/{PLATFORM}/common/README": readme_common.encode(),
@@ -2131,6 +2142,8 @@ def main():
         f"Cores/{CORE}/video.json": dumps(VIDEO).encode(),
         f"Platforms/{PLATFORM}.json": dumps(platform_json).encode(),
     }
+    if platform_image is not None:
+        files[f"Platforms/_images/{PLATFORM}.bin"] = platform_image
     for game in games:
         name, rom, mod, mra, preset_fn, input_preset, sub = game[:7]
         button_map = game[7] if len(game) > 7 else "0xFFFF01"
@@ -2157,23 +2170,24 @@ def main():
             hellfire_region.get("bits") != "16,17" or \
             hellfire_region.get("ids") != "Japan,USA,Europe,Europe":
         sys.exit("Hellfire MRA Region must use TJUMP bits 16,17")
-    # Slash menu names (Syl, 2026-12-26): U+2215 in instance,
-    # MRA and both preset filenames; the old " - " forms must
-    # not come back, and a real "/" must never appear inside a
-    # game name (it would silently become a subfolder).
-    for slash_name in ("Truxton ∕ Tatsujin",
-                       "Rally Bike ∕ Dash Yarou"):
-        for path in (f"Assets/{PLATFORM}/{CORE}/{slash_name}.json",
-                     f"Assets/{PLATFORM}/{CORE}/{slash_name}.mra",
+    # Dash menu names (Syl, 2026-12-26): U+2215 DIVISION
+    # SLASH does not render in the PocketOS font, so the
+    # instance, MRA and both preset filenames use " - ";
+    # the slash forms must not come back.
+    for dash_name in ("Truxton - Tatsujin",):
+        for path in (f"Assets/{PLATFORM}/{CORE}/{dash_name}.json",
+                     f"Assets/{PLATFORM}/{CORE}/{dash_name}.mra",
                      f"Presets/{CORE}/Input/{PLATFORM}/{CORE}/"
-                     f"{slash_name}.json",
+                     f"{dash_name}.json",
                      f"Presets/{CORE}/Interact/{PLATFORM}/{CORE}/"
-                     f"{slash_name}.json"):
+                     f"{dash_name}.json"):
             if path not in files:
-                sys.exit(f"slash-named file missing: {path}")
+                sys.exit(f"dash-named file missing: {path}")
     for name in files:
-        if " - Tatsujin" in name or " - Dash Yarou" in name:
-            sys.exit(f"old dash game name in package: {name}")
+        if "∕" in name:
+            sys.exit(f"division slash in package filename: {name}")
+        if "Rally Bike" in name or "rallybik" in name:
+            sys.exit(f"Rally Bike must stay out of v0.1.0: {name}")
     preset_sizes = []
     for name, blob in files.items():
         if "/Interact/" in name:
