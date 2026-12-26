@@ -22,3 +22,5 @@ syn/*.done
 syn/*.jdi
 syn/*.pin
 syn/*.qws
+sim/obj-fs/
+sim/run-fs/

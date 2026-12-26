@@ -58,7 +58,7 @@ def check(name, var_id, bit, value_on, default_on):
     }
 
 
-def status_list(name, var_id, shift, options):
+def status_list(name, var_id, shift, options, hi_bit=None):
     """Non-persistent list on free status-word bits (0xfb000000).
 
     Free status bits never reset via PocketOS, so the HDL
@@ -66,16 +66,28 @@ def status_list(name, var_id, shift, options):
     (truxton_reset, Syl 2026-12-25: changing Stage alone must
     not appear to do nothing). Like Salamander's Start
     Stage/Loop it resets to the first option at every launch
-    (persist False).
+    (persist False). Fire Shark's ten stages overflow the
+    shared 3-bit stage field (bits 16:14), so hi_bit puts
+    stage bit 3 on free status bit 24 (Syl, 2026-12-26);
+    the HDL gates that bit with pcb == 5 everywhere it is
+    read, so the leaked 1 on games whose presets do not
+    cover bit 24 cannot trigger a reset or auto-start there.
     """
     mask = ((1 << 3) - 1) << shift if len(options) > 4 else \
         ((1 << 2) - 1) << shift
+    if hi_bit is not None:
+        mask |= 1 << hi_bit
+    def value(i):
+        v = (i & 7) << shift if hi_bit is not None else i << shift
+        if hi_bit is not None and i >= 8:
+            v |= 1 << hi_bit
+        return hex(v)
     return {
         "name": name, "id": var_id, "type": "list", "enabled": True,
         "persist": False, "address": "0xfb000000",
         "mask": hex((~mask) & 0xFFFFFFFF),
         "defaultval": 0, "value": 0,
-        "options": [{"name": n, "value": hex(i << shift)}
+        "options": [{"name": n, "value": value(i)}
                     for i, n in enumerate(options)],
     }
 
@@ -246,8 +258,9 @@ def validate_interact_preset(preset, expected_order, composed,
             sys.exit("Disable Red Flash must be a persistent "
                      "status-bit-19 check, Off by default")
     # Start Stage / Start Loop (Truxton Syl 2026-12-25, Zero
-    # Wing, Hellfire and Out Zone 2026-12-26): status bits
-    # 16:14 / 18:17,
+    # Wing, Hellfire, Out Zone and Fire Shark 2026-12-26):
+    # status bits 16:14 / 18:17 (Fire Shark stage bit 3 on
+    # bit 24, ten stages),
     # non-persistent, Stage 1 / Loop 1 by default. Stage
     # names are exact and within the 23-character APF
     # list-option limit.
@@ -268,16 +281,34 @@ def validate_interact_preset(preset, expected_order, composed,
                 # Out Zone: seven stages, no established
                 # stage names (Shmups Wiki lists Stage 1-7
                 # only), so plain numbers.
-                ["1", "2", "3", "4", "5", "6", "7"]):
+                ["1", "2", "3", "4", "5", "6", "7"],
+                # Fire Shark: ten stages, Operation A-J
+                # (Toaplan Wiki stage list).
+                ["1 Operation A", "2 Operation B",
+                 "3 Operation C", "4 Operation D",
+                 "5 Operation E", "6 Operation F",
+                 "7 Operation G", "8 Operation H",
+                 "9 Operation I", "10 Operation J"]):
             sys.exit(f"Start Stage names must be exact: "
                      f"{stage_names}")
+        # Fire Shark (10 stages) encodes stage bit 3 on free
+        # status bit 24; every sibling stays in bits 16:14.
+        if len(stage_names) == 10:
+            exp_values = [((i & 7) << 14) | ((i >> 3) << 24)
+                          for i in range(10)]
+            exp_mask = hex((~((7 << 14) | (1 << 24))) & 0xFFFFFFFF)
+        else:
+            exp_values = [i << 14 for i in range(len(stage_names))]
+            exp_mask = hex((~(7 << 14)) & 0xFFFFFFFF)
         if (stage["address"] != "0xfb000000" or stage["persist"]
                 or stage["defaultval"] != 0
+                or stage["mask"] != exp_mask
                 or any(len(n) > 23 for n in stage_names)
                 or [int(o["value"], 16) for o in stage["options"]] !=
-                [i << 14 for i in range(len(stage_names))]):
+                exp_values):
             sys.exit("Start Stage must be a non-persistent status "
-                     "bits 16:14 list, default Stage 1")
+                     "bits 16:14 list (Fire Shark bit 3 on bit "
+                     "24), default Stage 1")
         if (loop["address"] != "0xfb000000" or loop["persist"]
                 or loop["defaultval"] != 0
                 or [o["name"] for o in loop["options"]] !=
@@ -981,6 +1012,22 @@ def fireshark_preset(variant="main"):
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~(1 << 13)) & 0xFFFFFFFF), "defaultval": 0,
          "value": 1 << 13, "value_off": 0},
+        # Start Stage / Start Loop (Syl, 2026-12-26): free
+        # status bits 16:14 / 18:17 like the sibling games,
+        # non-persistent, right after Turbo Shot (smart). Ten
+        # stages (Operation A-J, Toaplan Wiki) overflow the
+        # 3-bit stage field, so stage bit 3 rides free status
+        # bit 24 (hi_bit), gated to pcb 5 in the HDL. Main set
+        # reaches the APF limit of 16 settings with these two;
+        # Flip Screen and Rotate screen stay separate.
+        status_list("Start Stage", 14, 14,
+                    ["1 Operation A", "2 Operation B",
+                     "3 Operation C", "4 Operation D",
+                     "5 Operation E", "6 Operation F",
+                     "7 Operation G", "8 Operation H",
+                     "9 Operation I", "10 Operation J"],
+                    hi_bit=24),
+        status_list("Start Loop", 15, 17, ["1", "2", "3"]),
         # "Hero Counts" in the upstream MRA.
         dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
                                  ("4", 0x2000), ("2", 0x3000)], 0),
@@ -1020,7 +1067,8 @@ def fireshark_preset(variant="main"):
     ]
     preset = {"interact": {"magic": "APF_VER_1", "variables": variables,
                            "messages": None}}
-    base = ["Difficulty", "Turbo Shot (smart)", "Lives",
+    base = ["Difficulty", "Turbo Shot (smart)", "Start Stage",
+            "Start Loop", "Lives",
             "Bonus Life", "Allow Continue", "Invincibility",
             "Demo Sounds"]
     tail = ["Flip Screen", "Rotate screen", "Service Mode"]

@@ -36,12 +36,15 @@ module toaplan_v1
     input  wire        clk_sys,
     input  wire        reset,
     input  wire        pause_request, // Pocket menu open: freeze CPUs
-    // Truxton Start Stage / Start Loop (Syl, 2026-12-25): stage
-    // 0-4 = Stage 1-5, loop 0-2 = Loop 1-3, from free status bits;
-    // the top level reboots on a change (truxton_reset). Only pcb 4 uses
-    // them; other games tie them to 0. See the substitution block
-    // at the main RAM below.
-    input  wire [2:0]  start_stage,
+    // Start Stage / Start Loop (Syl, 2026-12-25/26): stage
+    // 0-9 = Stage 1-10 (Truxton 1-5, Zero Wing 1-8, Hellfire
+    // 1-6, Out Zone 1-7, Fire Shark 1-10), loop 0-2 = Loop
+    // 1-3, from free status bits (stage low bits 16:14, loop
+    // 18:17, Fire Shark stage bit 3 on bit 24, gated to pcb 5
+    // in the top level); the top level reboots on a change
+    // (truxton_reset) and auto-starts. See the substitution
+    // block at the main RAM below.
+    input  wire [3:0]  start_stage,
     input  wire [1:0]  start_loop,
     // Zero Wing Disable Red Flash (Syl, 2026-12-25): persistent
     // status bit 19; only pcb 0 uses it. See zerowing_flash.v.
@@ -66,6 +69,12 @@ module toaplan_v1
     // (demo excluded) for the auto-start. See
     // outzone_stage.v.
     output wire        outzone_in_game,
+    // Fire Shark Start Stage / Start Loop (Syl, 2026-12-26):
+    // ten stages, so stage is four bits (see start_stage
+    // above); fs_1p (MOD bit 3) selects the Same! 1P RAM
+    // layout; fireshark_in_game reports a real game (demo
+    // excluded) for the auto-start. See fireshark_stage.v.
+    output wire        fireshark_in_game,
     // Truxton Invincibility (Syl, 2026-12-25): persistent status
     // bit 20; only pcb 4 uses it. Forces the Test Mode switch
     // (DSWA bit 2) in a real game only, never at boot and never
@@ -2169,17 +2178,17 @@ dual_port_ram #(.LEN(1024), .DATA_WIDTH(8)) sprite_palram_h (
 //    while the CPU is still in the start handler.
 // ------------------------------------------------------------------
 wire truxton_stage_en = (pcb == pcb_truxton) &&
-                        (start_stage != 3'd0 || start_loop != 2'd0);
-wire [15:0] start_area = (start_stage == 3'd1) ? 16'd20 :
-                         (start_stage == 3'd2) ? 16'd42 :
-                         (start_stage == 3'd3) ? 16'd61 :
-                         (start_stage == 3'd4) ? 16'd80 : 16'd0;
+                        (start_stage[2:0] != 3'd0 || start_loop != 2'd0);
+wire [15:0] start_area = (start_stage[2:0] == 3'd1) ? 16'd20 :
+                         (start_stage[2:0] == 3'd2) ? 16'd42 :
+                         (start_stage[2:0] == 3'd3) ? 16'd61 :
+                         (start_stage[2:0] == 3'd4) ? 16'd80 : 16'd0;
 // Stage music ids from the area table (music in bits 2:0):
 // Stage 1 = 1, Stage 2 = 2, Stage 3 = 5, Stage 4 = 4, Stage 5 = 3.
-wire [15:0] start_music = (start_stage == 3'd1) ? 16'd2 :
-                          (start_stage == 3'd2) ? 16'd5 :
-                          (start_stage == 3'd3) ? 16'd4 :
-                          (start_stage == 3'd4) ? 16'd3 : 16'd0;
+wire [15:0] start_music = (start_stage[2:0] == 3'd1) ? 16'd2 :
+                          (start_stage[2:0] == 3'd2) ? 16'd5 :
+                          (start_stage[2:0] == 3'd3) ? 16'd4 :
+                          (start_stage[2:0] == 3'd4) ? 16'd3 : 16'd0;
 wire ram_word_wr = ram_cs & !cpu_rw & !cpu_lds_n & !cpu_uds_n;
 // Truxton Invincibility (Syl, 2026-12-25): snoop the same state
 // word the Start Stage arm watches, plus the flag word before
@@ -2316,13 +2325,13 @@ wire stage_subst = stage_arm && ram_word_wr &&
 // launch task queues it, and respawn re-queues it correctly.
 // Stage 1 (even Loop 2+) keeps the original door and intro;
 // death/respawn and continue run with the arm down, untouched.
-wire intro_subst = stage_arm && start_stage != 3'd0 &&
+wire intro_subst = stage_arm && start_stage[2:0] != 3'd0 &&
                    ram_word_wr &&
                    ((cpu_a[23:1] == 23'h040dcb &&
                      cpu_dout == 16'h00e4) ||
                     (cpu_a[23:1] == 23'h040dcc &&
                      cpu_dout == 16'h00e8));
-wire launch_subst = stage_arm && start_stage != 3'd0 &&
+wire launch_subst = stage_arm && start_stage[2:0] != 3'd0 &&
                     ram_word_wr &&
                     cpu_a[23:1] == 23'h040e97 &&
                     cpu_dout == 16'd0;
@@ -2338,7 +2347,7 @@ zerowing_stage u_zerowing_stage(
     .rst           ( reset                    ),
     .en            ( pcb == pcb_zero_wing     ),
     .is_1p         ( zw_1p                    ),
-    .stage         ( start_stage              ),
+    .stage         ( start_stage[2:0]         ),
     .loop_sel      ( start_loop               ),
     .cpu_cen       ( clk_10M                  ),
     .ram_wr        ( ram_cs & !cpu_rw & !cpu_lds_n ),
@@ -2360,7 +2369,7 @@ hellfire_stage u_hellfire_stage(
     .clk           ( clk_sys                  ),
     .rst           ( reset                    ),
     .en            ( pcb == pcb_hellfire      ),
-    .stage         ( start_stage              ),
+    .stage         ( start_stage[2:0]         ),
     .loop_sel      ( start_loop               ),
     .cpu_cen       ( clk_10M                  ),
     .ram_wr        ( ram_cs & !cpu_rw & !cpu_lds_n ),
@@ -2388,7 +2397,7 @@ outzone_stage u_outzone_stage(
     .clk           ( clk_sys                  ),
     .rst           ( reset                    ),
     .en            ( pcb == pcb_out_zone      ),
-    .stage         ( start_stage              ),
+    .stage         ( start_stage[2:0]         ),
     .loop_sel      ( start_loop               ),
     .cpu_cen       ( clk_10M                  ),
     .ram_wr        ( ram_cs & !cpu_rw & !cpu_lds_n ),
@@ -2403,7 +2412,37 @@ outzone_stage u_outzone_stage(
     .b_ack         ( oz_b_ack                 ),
     .in_game       ( outzone_in_game          )
 );
-wire [15:0] ram_data_in = oz_subst ? oz_subst_data :
+// Fire Shark Start Stage / Start Loop (Syl, 2026-12-26):
+// checkpoint/area substitution in the start handler, loop
+// seed through RAM port B, first music id + queue command
+// substituted; attract, continue and join are untouched,
+// and rank derives from the seeded area/loop in the
+// program itself. See fireshark_stage.v.
+wire fs_subst;
+wire [15:0] fs_subst_data;
+wire fs_b_req;
+wire [13:0] fs_b_addr;
+wire [15:0] fs_b_data;
+fireshark_stage u_fireshark_stage(
+    .clk           ( clk_sys                  ),
+    .rst           ( reset                    ),
+    .en            ( pcb == pcb_fire_shark    ),
+    .fs_1p         ( fs_1p                    ),
+    .stage         ( start_stage              ),
+    .loop_sel      ( start_loop               ),
+    .cpu_a         ( cpu_a[23:1]              ),
+    .cpu_cen       ( clk_10M                  ),
+    .ram_word_wr   ( ram_word_wr              ),
+    .cpu_din       ( cpu_dout                 ),
+    .subst         ( fs_subst                 ),
+    .subst_data    ( fs_subst_data            ),
+    .in_game       ( fireshark_in_game        ),
+    .b_req         ( fs_b_req                 ),
+    .b_addr        ( fs_b_addr                ),
+    .b_data        ( fs_b_data                )
+);
+wire [15:0] ram_data_in = fs_subst ? fs_subst_data :
+                          oz_subst ? oz_subst_data :
                           hf_subst ? hf_subst_data :
                           zw_subst ? zw_subst_data :
                           weapon_subst ? weapon_subst_data :
@@ -2418,7 +2457,7 @@ wire [15:0] ram_data_in = oz_subst ? oz_subst_data :
 wire        stage_b_wr = (stage_bseq == 3'd1) ||
                          ((stage_bseq == 3'd2 || stage_bseq == 3'd3) &&
                           start_loop != 2'd0) ||
-                         (stage_bseq == 3'd4 && start_stage != 3'd0);
+                         (stage_bseq == 3'd4 && start_stage[2:0] != 3'd0);
 wire [13:0] stage_b_addr = (stage_bseq == 3'd1) ? 14'h0e8f :
                            (stage_bseq == 3'd2) ? 14'h0e91 :
                            (stage_bseq == 3'd4) ? 14'h0e98 : 14'h0eb2;
@@ -2433,13 +2472,21 @@ assign      weapon_live_ack = weapon_live_req && !stage_b_wr &&
 // sequencer can be active, but the priority is explicit.
 assign      oz_b_ack    = oz_b_req && !stage_b_wr &&
                           stage_bseq == 3'd0 && !weapon_live_ack;
+// Fire Shark's loop seed shares port B the same way; it
+// only ever runs on pcb 5, where no other sequencer can be
+// active, but the priority is explicit. Its request is a
+// fixed one/two-cycle pulse after the area substitution,
+// while the CPU is still in the start handler, so it does
+// not wait for an ack.
 wire        port_b_wr   = stage_b_wr || weapon_live_ack ||
-                          oz_b_ack;
+                          oz_b_ack || fs_b_req;
 wire [13:0] port_b_addr = weapon_live_ack ? 14'h0c20 :
                           oz_b_ack ? oz_b_addr :
+                          fs_b_req ? fs_b_addr :
                           stage_b_addr;
 wire [15:0] port_b_data = weapon_live_ack ? weapon_live_data :
                           oz_b_ack ? oz_b_data :
+                          fs_b_req ? fs_b_data :
                           stage_b_data;
 
 // main 68k ram low

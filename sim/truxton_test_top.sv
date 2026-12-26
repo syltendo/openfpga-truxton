@@ -118,7 +118,8 @@ reg script_vbl_z = 1'b0;
 wire script_done = u_core.zerowing_in_game |
                    u_core.truxton_in_game |
                    u_core.hellfire_in_game |
-                   u_core.outzone_in_game;
+                   u_core.outzone_in_game |
+                   u_core.fireshark_in_game;
 always @(posedge clk_sys) begin
     if (core_reset) begin
         joy0_r <= 16'b0;
@@ -156,7 +157,7 @@ toaplan_v1 u_core
 `ifdef START_STAGE_DEF
     .start_stage(`START_STAGE_DEF),
 `else
-    .start_stage(3'd0),
+    .start_stage(4'd0),
 `endif
 `ifdef START_LOOP_DEF
     .start_loop(`START_LOOP_DEF),
@@ -172,10 +173,15 @@ toaplan_v1 u_core
     .zerowing_in_game(),
     .hellfire_in_game(),
     .outzone_in_game(),
+    .fireshark_in_game(),
     .truxton_invincible(1'b0),
     .truxton_in_game(),
     .truxton_weapon(2'd0),
+`ifdef FS_1P
+    .fs_1p(1'b1),
+`else
     .fs_1p(1'b0),
+`endif
     .turbo_suspend_p1(),
     .turbo_suspend_p2(),
 

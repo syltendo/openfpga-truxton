@@ -9,7 +9,7 @@
 `timescale 1ns/1ps
 module tb_truxton_reset;
     reg clk = 0, req = 0, stage_en = 1;
-    reg [4:0] stage_loop = 5'd0;
+    reg [5:0] stage_loop = 6'd0;
     wire reset;
     integer errors = 0;
     integer high_cycles;
@@ -59,7 +59,7 @@ module tb_truxton_reset;
         expect_long("dip pulse");
 
         // Start Stage 1 -> 2 alone (status bits 16:14 = 001).
-        @(negedge clk) stage_loop = 5'b00001;
+        @(negedge clk) stage_loop = 6'b000001;
         @(negedge clk);
         if (!reset) begin
             errors = errors + 1;
@@ -69,7 +69,7 @@ module tb_truxton_reset;
         expect_long("stage change");
 
         // Start Loop change also resets.
-        @(negedge clk) stage_loop = 5'b01001;
+        @(negedge clk) stage_loop = 6'b001001;
         @(negedge clk);
         count_high;
         expect_long("loop change");
@@ -83,17 +83,32 @@ module tb_truxton_reset;
 
         // Other game: leaked ones in the field must not trigger.
         stage_en = 0;
-        @(negedge clk) stage_loop = 5'b11111;
+        @(negedge clk) stage_loop = 6'b111111;
         repeat (10) @(negedge clk);
         if (reset) begin
             errors = errors + 1;
             $display("FAIL other game: field change triggered reset");
         end
         stage_en = 1;
-        @(negedge clk) stage_loop = 5'd0;
+        @(negedge clk) stage_loop = 6'd0;
         @(negedge clk);
         count_high;
         expect_long("back to stage 1 loop 1");
+
+        // Fire Shark Stage 1 -> 9 changes only the stage bit 3
+        // (field bit 5, status bit 24): it must still reset.
+        @(negedge clk) stage_loop = 6'b100000;
+        @(negedge clk);
+        if (!reset) begin
+            errors = errors + 1;
+            $display("FAIL stage bit 3: reset not asserted");
+        end
+        count_high;
+        expect_long("stage bit 3 change");
+        @(negedge clk) stage_loop = 6'd0;
+        @(negedge clk);
+        count_high;
+        expect_long("stage 9 back to stage 1");
 
         // Held req (download session) holds reset, then stretches.
         @(negedge clk) req = 1;

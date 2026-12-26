@@ -81,7 +81,7 @@ module truxton_autostart(
     input  wire        rst,        // game_reset (stretched)
     input  wire        pcb_en,     // pcb == Truxton
     input  wire        en,         // no Service/DIP Display DIP on
-    input  wire [4:0]  stage_loop, // status[18:14]
+    input  wire [5:0]  stage_loop, // {stage bit 3, status[18:14]}
     input  wire        frame_tick, // vbl rising edge
     input  wire        osd_shown,  // Pocket menu open: wait/freeze
     input  wire        in_game,    // real game running (not demo)
@@ -89,7 +89,7 @@ module truxton_autostart(
 );
     localparam IDLE = 2'd0, WAIT_RST = 2'd1, RUN = 2'd2;
     reg [1:0] state = IDLE;
-    reg [4:0] prev  = 5'd0;
+    reg [5:0] prev  = 6'd0;
     reg [9:0] count = 10'd0;  // frames since sequence start
     reg [4:0] phase = 5'd0;   // count mod 30, for Start pulses
     reg [5:0] en_bad = 6'd0;  // frames en low after menu close

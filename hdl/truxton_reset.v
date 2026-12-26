@@ -28,12 +28,12 @@
 module truxton_reset(
     input  wire       clk,
     input  wire       req,        // adapter reset (host/DIP/ioctl)
-    input  wire [4:0] stage_loop, // status[18:14]
+    input  wire [5:0] stage_loop, // {stage bit 3, status[18:14]}
     input  wire       stage_en,   // pcb == Truxton
     output wire       reset
 );
     reg [12:0] count = 13'd0;
-    reg [4:0]  prev  = 5'd0;
+    reg [5:0]  prev  = 6'd0;
 
     wire trigger = req | (stage_en & (stage_loop != prev));
 

@@ -438,12 +438,21 @@ truxton_adapter u_adapter(
 // Hellfire pcb 3 and Out Zone pcb 2) trigger the same
 // stretched reset, since free status bits never reset via
 // PocketOS and changing Stage alone appeared to do nothing.
+// Fire Shark (pcb 5, Syl, 2026-12-26) has ten stages, one
+// more than the 3-bit field holds, so its stage bit 3 rides
+// free status bit 24 and joins the watched field as bit 5;
+// it is gated with pcb == 5 so the leaked 1 on games whose
+// presets do not cover bit 24 (every other game) can never
+// trigger a reset or an auto-start there. Changing Stage
+// 1 -> 9 changes only that bit, and it must still reboot.
+wire [5:0] stage_loop_watch = { (pcb == 4'd5) & status[24],
+                                status[18:14] };
 truxton_reset u_reset(
     .clk        ( clk_sys        ),
     .req        ( game_reset_raw ),
-    .stage_loop ( status[18:14]  ),
+    .stage_loop ( stage_loop_watch ),
     .stage_en   ( pcb == 4'd4 || pcb == 4'd0 || pcb == 4'd3 ||
-                  pcb == 4'd2 ),
+                  pcb == 4'd2 || pcb == 4'd5 ),
     .reset      ( game_reset     )
 );
 
@@ -577,25 +586,30 @@ truxton_turbo_gate u_turbo_b(
 // Hellfire (pcb 3, Syl 2026-12-26) likewise; its bit 14 is
 // Invincibility too, and hellfire_in_game ends the sequence.
 // Out Zone (pcb 2, Syl 2026-12-26) likewise, outzone_in_game
-// ends the sequence.
+// ends the sequence. Fire Shark (pcb 5, Syl 2026-12-26)
+// likewise, fireshark_in_game ends the sequence; its
+// Service Mode DIP is bit 2 like the others, and the watched
+// field includes its stage bit 3 (status bit 24, gated
+// above) so Stage 9/10 changes auto-start too.
 // Button pause freezes the sequence exactly like the menu
 // (osd_shown | btn_paused below): count held, injection off,
 // so pausing mid-autostart resumes the sequence where it
 // stopped instead of spraying coin/start into a frozen CPU.
 wire truxton_in_game, zerowing_in_game, hellfire_in_game,
-     outzone_in_game;
+     outzone_in_game, fireshark_in_game;
 wire [15:0] autostart_inject;
 truxton_autostart u_autostart(
     .clk        ( clk_sys         ),
     .rst        ( game_reset      ),
     .pcb_en     ( pcb == 4'd4 || pcb == 4'd0 || pcb == 4'd3 ||
-                  pcb == 4'd2 ),
+                  pcb == 4'd2 || pcb == 4'd5 ),
     .en         ( !dipsw[2] && (pcb != 4'd4 || !dipsw[14]) ),
-    .stage_loop ( status[18:14]   ),
+    .stage_loop ( stage_loop_watch ),
     .frame_tick ( frame_tick      ),
     .osd_shown  ( osd_shown | btn_paused ),
     .in_game    ( truxton_in_game | zerowing_in_game |
-                  hellfire_in_game | outzone_in_game ),
+                  hellfire_in_game | outzone_in_game |
+                  fireshark_in_game ),
     .inject     ( autostart_inject )
 );
 wire [15:0] joy0_final = joy0_core | autostart_inject;
@@ -608,11 +622,14 @@ toaplan_v1 u_core(
     .clk_sys        ( clk_sys        ),
     .reset          ( game_reset     ),
     .pause_request  ( osd_shown | btn_paused ),
-    // Truxton Start Stage / Start Loop: free status bits 16:14
-    // (stage-1) and 18:17 (loop-1), non-persistent menu lists.
-    // Changing them reboots via truxton_reset above (Syl,
+    // Start Stage / Start Loop: free status bits 16:14
+    // (stage-1 low bits) and 18:17 (loop-1), non-persistent
+    // menu lists; Fire Shark's ten stages put stage bit 3 on
+    // status bit 24, gated to pcb 5 like the watch field
+    // above. Changing them reboots via truxton_reset (Syl,
     // 2026-12-25: Stage alone must not appear to do nothing).
-    .start_stage    ( status[16:14]  ),
+    .start_stage    ( { (pcb == 4'd5) & status[24],
+                        status[16:14] } ),
     .start_loop     ( status[18:17]  ),
     // Zero Wing Disable Red Flash: persistent status bit 19,
     // right after the Truxton Stage/Loop field; toggling it
@@ -622,6 +639,7 @@ toaplan_v1 u_core(
     .zerowing_in_game ( zerowing_in_game ),
     .hellfire_in_game ( hellfire_in_game ),
     .outzone_in_game ( outzone_in_game ),
+    .fireshark_in_game ( fireshark_in_game ),
     // Truxton Invincibility: persistent status bit 20, right
     // after Disable Red Flash; toggling it does not reboot
     // (free status bit, like Turbo Shot) and it only forces

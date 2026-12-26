@@ -390,4 +390,39 @@ module tb_parity(
                      dut.u_core.oz_b_data);
     end
 `endif
+`ifdef FS_LOG
+    // Fire Shark Start Stage bench (2026-12-26): log every
+    // RAM word write to flag/state/checkpoint/area/loop/
+    // music (both layouts), with the frame count. Extract
+    // bench only.
+    always @(posedge CLK_50M) begin
+        if (t_done && dut.u_core.clk_10M && dut.u_core.ram_cs &&
+            !dut.u_core.cpu_rw && !dut.u_core.cpu_lds_n &&
+            !dut.u_core.cpu_uds_n &&
+            (dut.u_core.cpu_a == 24'h0c1e6a ||
+             dut.u_core.cpu_a == 24'h0c1e6c ||
+             dut.u_core.cpu_a == 24'h0c1eaa ||
+             dut.u_core.cpu_a == 24'h0c1eac ||
+             dut.u_core.cpu_a == 24'h0c1eae ||
+             dut.u_core.cpu_a == 24'h0c1eb8 ||
+             dut.u_core.cpu_a == 24'h0c1afc ||
+             dut.u_core.cpu_a == 24'h0c1afe ||
+             dut.u_core.cpu_a == 24'h0c1b1a ||
+             dut.u_core.cpu_a == 24'h0c1b1c ||
+             dut.u_core.cpu_a == 24'h0c1b5c ||
+             dut.u_core.cpu_a == 24'h0c1b5e ||
+             dut.u_core.cpu_a == 24'h0c1b1e ||
+             dut.u_core.cpu_a == 24'h0c1b60 ||
+             dut.u_core.cpu_a == 24'h0c1b2a))
+            $display("FS frame=%0d wr %h = %h subst=%b in_game=%b",
+                     frames_after_dl, dut.u_core.cpu_a,
+                     dut.u_core.cpu_dout,
+                     dut.u_core.fs_subst,
+                     dut.u_core.fireshark_in_game);
+        if (t_done && dut.u_core.fs_b_req)
+            $display("FS frame=%0d portB %h = %h",
+                     frames_after_dl, dut.u_core.fs_b_addr,
+                     dut.u_core.fs_b_data);
+    end
+`endif
 endmodule

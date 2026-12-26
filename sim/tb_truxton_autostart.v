@@ -19,7 +19,7 @@ module tb_truxton_autostart;
     reg        clk = 0;
     reg        rst = 0;
     reg        en = 1;
-    reg [4:0]  stage_loop = 5'd0;
+    reg [5:0]  stage_loop = 6'd0;
     reg        frame_tick = 0;
     reg        osd_shown = 0;
     reg        in_game = 0;
