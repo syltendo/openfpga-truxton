@@ -208,22 +208,32 @@ def validate_interact_preset(preset, expected_order, composed,
                 or not flash["persist"]):
             sys.exit("Disable Red Flash must be a persistent "
                      "status-bit-19 check, Off by default")
-    # Truxton Start Stage / Start Loop (Syl, 2026-12-25): status
-    # bits 16:14 / 18:17, non-persistent, Stage 1 / Loop 1 by
-    # default. Only Truxton carries them for now.
+    # Start Stage / Start Loop (Truxton Syl 2026-12-25, Zero
+    # Wing 2026-12-26): status bits 16:14 / 18:17,
+    # non-persistent, Stage 1 / Loop 1 by default. Stage
+    # names are exact and within the 23-character APF
+    # list-option limit.
     if "Start Stage" in by_name:
         stage = by_name["Start Stage"]
         loop = by_name["Start Loop"]
-        if (stage["address"] != "0xfb000000" or stage["persist"]
-                or stage["defaultval"] != 0
-                or [o["name"] for o in stage["options"]] !=
+        stage_names = [o["name"] for o in stage["options"]]
+        if stage_names not in (
                 ["1 Blue, Yellow, and Red", "2 Orchid and Purple",
                  "3 Poison Asteroid", "4 Galaxy Pool",
-                 "5 Magman Asteroid"]
+                 "5 Magman Asteroid"],
+                ["1 Natols", "2 Legrous", "3 Pleades",
+                 "4 Aquese", "5 Submarine Tunnel",
+                 "6 Barricade Zone", "7 Bellon",
+                 "8 Gerbarra"]):
+            sys.exit(f"Start Stage names must be exact: "
+                     f"{stage_names}")
+        if (stage["address"] != "0xfb000000" or stage["persist"]
+                or stage["defaultval"] != 0
+                or any(len(n) > 23 for n in stage_names)
                 or [int(o["value"], 16) for o in stage["options"]] !=
-                [i << 14 for i in range(5)]):
+                [i << 14 for i in range(len(stage_names))]):
             sys.exit("Start Stage must be a non-persistent status "
-                     "bits 16:14 list 1-5, default 1")
+                     "bits 16:14 list, default Stage 1")
         if (loop["address"] != "0xfb000000" or loop["persist"]
                 or loop["defaultval"] != 0
                 or [o["name"] for o in loop["options"]] !=
@@ -599,6 +609,25 @@ def zerowing_preset(variant="main"):
          "enabled": True, "persist": True, "address": "0xfb000000",
          "mask": hex((~(1 << 19)) & 0xFFFFFFFF), "defaultval": 0,
          "value": 1 << 19, "value_off": 0},
+        # Start Stage / Start Loop (Syl, 2026-12-26): free
+        # status bits 16:14 / 18:17, non-persistent like
+        # Truxton's, right after Disable Red Flash. The stage
+        # counter is unbounded in the program (loop is
+        # counter/8, rank derives from it), so Loop 2/3 start
+        # at the played-through difficulty. Changing
+        # Stage/Loop reboots and auto-starts into the chosen
+        # stage, skipping warning and title
+        # (truxton_autostart); attract and continue are
+        # untouched (zerowing_stage). Stage names are the
+        # eight areas' established names (StrategyWiki /
+        # Toaplan Wiki stage lists; the arcade program shows
+        # only the stage number), numbered like Truxton's.
+        status_list("Start Stage", 14, 14,
+                    ["1 Natols", "2 Legrous", "3 Pleades",
+                     "4 Aquese", "5 Submarine Tunnel",
+                     "6 Barricade Zone", "7 Bellon",
+                     "8 Gerbarra"]),
+        status_list("Start Loop", 15, 17, ["1", "2", "3"]),
         dip("Lives", 5, 0x3000, [("3", 0x0000), ("5", 0x1000),
                                  ("4", 0x2000), ("2", 0x3000)], 0),
         # "Extend" in the upstream MRA; Bonus Life for menu
@@ -647,8 +676,8 @@ def zerowing_preset(variant="main"):
         validate_interact_preset(
             preset,
             ["Coin A", "Coin B", "Difficulty", "Turbo Shot",
-             "Disable Red Flash", "Lives", "Bonus Life",
-             "Allow Continue",
+             "Disable Red Flash", "Start Stage", "Start Loop",
+             "Lives", "Bonus Life", "Allow Continue",
              "Invincibility", "Demo Sounds", "Region", "Cabinet",
              "Flip Screen", "Service Mode"],
             0x000001,  # DSWA=01 DSWB=00 TJUMP=00 (Japan, Upright)
@@ -657,8 +686,8 @@ def zerowing_preset(variant="main"):
         validate_interact_preset(
             preset,
             ["Coin A", "Coin B", "Difficulty", "Turbo Shot",
-             "Disable Red Flash", "Lives", "Bonus Life",
-             "Invincibility",
+             "Disable Red Flash", "Start Stage", "Start Loop",
+             "Lives", "Bonus Life", "Invincibility",
              "Demo Sounds", "Region", "Flip Screen",
              "Service Mode"],
             0x000000,  # DSWA=00 DSWB=00 TJUMP=00 (USA)
@@ -2029,7 +2058,10 @@ def main():
         # Zero Wing (1P set) alternative (Syl, 2026-12-25):
         # same MOD 0x8000, mirrored presets under
         # _alternatives/ like the Fire Shark alternatives.
-        ("Zero Wing (1P)", "zerowing1.rom", "0x8000",
+        # MOD bit 3 (0x8008) flags the 1P set's different RAM
+        # layout for the Start Stage/Loop substitution
+        # (zerowing_stage), like Same! Same! Same! (1P).
+        ("Zero Wing (1P)", "zerowing1.rom", "0x8008",
          MRA_ZEROWING1,
          lambda: zerowing_preset("1p"), INPUT_ZEROWING,
          "_alternatives/"),

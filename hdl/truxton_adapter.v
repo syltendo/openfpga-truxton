@@ -52,6 +52,7 @@ module truxton_adapter(
     output wire [ 7:0] sw2,
     output wire [ 3:0] pcb,
     output wire        samesame_1p,
+    output wire        zw_1p,
     output wire        turbo_68k,
     output wire [ 1:0] opl2_volume,
     output wire        swap_p1p2,
@@ -121,6 +122,11 @@ assign pcb = core_mod[7:4];
 // instead of 0x8055 (pocket/package.py); bit 3 is otherwise
 // unused by this top (bits 0/2 rotation, 7:4 pcb, 15:8 volume).
 assign samesame_1p = core_mod[3] & (pcb == 4'd5);
+// Zero Wing 1P set (Syl, 2026-12-26): MOD bit 3 likewise
+// flags the alternative whose RAM layout differs (Start
+// Stage/Loop substitution addresses, zerowing_stage.v).
+// Instance MOD 0x8008; the 2P set keeps 0x8000.
+assign zw_1p = core_mod[3] & (pcb == 4'd0);
 
 // --- Reduced status -----------------------------------------------------
 assign opl2_volume  = status[44:43];

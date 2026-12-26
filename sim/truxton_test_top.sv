@@ -99,14 +99,75 @@ assign SDRAM_CLK = clk_sys;
 // this scenario): RESET | (ioctl_download & !ioctl_index).
 wire core_reset = RESET | (ioctl_download & !ioctl_index);
 
+// Optional scripted inputs (Zero Wing Start Stage bench,
+// 2026-12-26): -DJOY_SCRIPT holds P1 Down from download end
+// (warning skip), pulses Coin A and Start 1P repeatedly so a
+// real game starts whenever the title is up, then releases
+// everything once in_game is seen. Without the define the
+// bench keeps its original all-zero inputs (parity).
+wire [15:0] joy0_script;
+`ifdef SCRIPT_COIN_FRAME_DEF
+localparam [15:0] SCRIPT_COIN_FRAME = `SCRIPT_COIN_FRAME_DEF;
+`else
+localparam [15:0] SCRIPT_COIN_FRAME = 16'd240;
+`endif
+`ifdef JOY_SCRIPT
+reg [15:0] joy0_r = 16'b0;
+reg [15:0] script_frames = 16'd0;
+reg script_vbl_z = 1'b0;
+wire script_done = u_core.zerowing_in_game |
+                   u_core.truxton_in_game;
+always @(posedge clk_sys) begin
+    if (core_reset) begin
+        joy0_r <= 16'b0;
+        script_frames <= 16'd0;
+        script_vbl_z <= 1'b0;
+    end else begin
+        script_vbl_z <= u_core.vbl;
+        if (u_core.vbl && !script_vbl_z)
+            script_frames <= script_frames + 16'd1;
+        if (script_done)
+            joy0_r <= 16'b0;
+        else
+            joy0_r <= {5'b0,
+                       (script_frames >= SCRIPT_COIN_FRAME) &&
+                       (script_frames[4:0] < 5'd5),   // Coin A
+                       1'b0,
+                       (script_frames >= SCRIPT_COIN_FRAME + 16'd30) &&
+                       (script_frames[4:0] >= 5'd10) &&
+                       (script_frames[4:0] < 5'd15),  // Start 1P
+                       5'b0,
+                       (script_frames < SCRIPT_COIN_FRAME), // Down
+                       2'b0};
+    end
+end
+assign joy0_script = joy0_r;
+`else
+assign joy0_script = 16'b0;
+`endif
+
 toaplan_v1 u_core
 (
     .clk_sys(clk_sys),
     .reset(core_reset),
     .pause_request(1'b0),
+`ifdef START_STAGE_DEF
+    .start_stage(`START_STAGE_DEF),
+`else
     .start_stage(3'd0),
+`endif
+`ifdef START_LOOP_DEF
+    .start_loop(`START_LOOP_DEF),
+`else
     .start_loop(2'd0),
+`endif
     .disable_red_flash(1'b0),
+`ifdef ZW_1P
+    .zw_1p(1'b1),
+`else
+    .zw_1p(1'b0),
+`endif
+    .zerowing_in_game(),
     .truxton_invincible(1'b0),
     .truxton_in_game(),
     .fs_1p(1'b0),
@@ -119,7 +180,7 @@ toaplan_v1 u_core
     .ioctl_dout(ioctl_dout[7:0]),
     .ioctl_index(ioctl_index),
 
-    .joy0(16'b0),
+    .joy0(joy0_script),
     .joy1(16'b0),
 
 `ifdef DEMONSWORLD

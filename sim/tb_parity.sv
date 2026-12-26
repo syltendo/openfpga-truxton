@@ -195,8 +195,10 @@ module tb_parity(
     // ---------------- bus trace ----------------
     always @(posedge CLK_50M) begin
 `ifndef DEMONSWORLD
+`ifndef FAST_BENCH
         if (t_clk10)
             dpi_log_bus({5'b0, t_cpu_a, t_as_n, t_rw, t_dtack, t_dout, t_din});
+`endif
 `endif
     end
 
@@ -208,7 +210,9 @@ module tb_parity(
         reg [63:0] h;
         if (t_clk7) begin
 `ifndef DEMONSWORLD
+`ifndef FAST_BENCH
             dpi_log_vid({36'b0, t_rgb, t_hs, t_vs, t_hbl, t_vbl});
+`endif
 `endif
             h = fhash;
             if (t_vbl && !vbl_prev_s) begin
@@ -228,7 +232,9 @@ module tb_parity(
     end
 `else
     always @(posedge CLK_50M) begin
+`ifndef FAST_BENCH
         if (t_sv) dpi_log_aud(t_aud);
+`endif
     end
 `endif
 
@@ -287,6 +293,53 @@ module tb_parity(
     assign STOP_REQ = t_done && ((frames_after_dl >= 180) || (dsp_released && cycles_after_release >= 32'd2000000));
 `else
     // Stop after the download plus 150 full frames (boot + >= 2 s attract).
+`ifdef FRAMES_DEF
+    assign STOP_REQ = t_done && (frames_after_dl >= `FRAMES_DEF);
+`else
     assign STOP_REQ = t_done && (frames_after_dl >= 150);
+`endif
+`endif
+
+`ifdef ZW_FORCE_Z80
+    // Bench-only workaround for the known Zero Wing SOUND
+    // ERROR artefact (upstream-identical, 2026-12-25): the
+    // Z80 never leaves reset in this bench, so the 68k sound
+    // test waits forever and no coin/start is ever seen.
+    // Forcing the Z80 reset released after download lets
+    // the real program reach the title and a real game, so
+    // the Start Stage substitution can be observed. This
+    // touches bench code only, never the core.
+    always @(posedge CLK_50M)
+        if (t_done) dut.u_core.reset_z80_n = 1'b1;
+`endif
+`ifdef ZW_LOG
+    // Zero Wing Start Stage bench (2026-12-26): log every RAM
+    // word write to the flag/state/checkpoint/stage/rank/
+    // music words of both sets, with the frame count, so the
+    // substitution (or its absence in attract) is directly
+    // readable. Extract bench only.
+    always @(posedge CLK_50M) begin
+        if (t_done && dut.u_core.clk_10M && dut.u_core.ram_cs &&
+            !dut.u_core.cpu_rw && !dut.u_core.cpu_lds_n &&
+            !dut.u_core.cpu_uds_n &&
+            (dut.u_core.cpu_a == 24'h081b6a ||
+             dut.u_core.cpu_a == 24'h081b6c ||
+             dut.u_core.cpu_a == 24'h081ba6 ||
+             dut.u_core.cpu_a == 24'h081ba8 ||
+             dut.u_core.cpu_a == 24'h081bac ||
+             dut.u_core.cpu_a == 24'h081bb6 ||
+             dut.u_core.cpu_a == 24'h081898 ||
+             dut.u_core.cpu_a == 24'h08189a ||
+             dut.u_core.cpu_a == 24'h0818b6 ||
+             dut.u_core.cpu_a == 24'h0818b8 ||
+             dut.u_core.cpu_a == 24'h0818bc ||
+             dut.u_core.cpu_a == 24'h0818c6 ||
+             dut.u_core.cpu_a == 24'h0818ee))
+            $display("ZW frame=%0d wr %h = %h subst=%b in_game=%b",
+                     frames_after_dl, dut.u_core.cpu_a,
+                     dut.u_core.cpu_dout,
+                     dut.u_core.zw_subst,
+                     dut.u_core.zerowing_in_game);
+    end
 `endif
 endmodule

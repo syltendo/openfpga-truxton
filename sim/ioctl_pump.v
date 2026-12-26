@@ -63,6 +63,15 @@ module ioctl_pump #(
     wire [7:0] cur_byte = (phase == 0) ? 8'h08 :
                           (phase == 1) ? (byte_cnt == 2 ? 8'h01 : 8'h00) :
                                          rom[byte_cnt];
+`elsif PUMP_PCB
+    // Generic game (Zero Wing Start Stage bench, 2026-12-26):
+    // -DPUMP_PCB=0 -DPUMP_SW0=0 -DPUMP_SW1=0 -DPUMP_SW2=0 with
+    // -DGAME_HEX -DROM_BYTES_DEF=<bytes> and game.hex.
+    wire [7:0] cur_byte = (phase == 0) ? `PUMP_PCB :
+                          (phase == 1) ? (byte_cnt == 0 ? `PUMP_SW0 :
+                                          byte_cnt == 1 ? `PUMP_SW1 :
+                                                          `PUMP_SW2) :
+                                         rom[byte_cnt];
 `else
     wire [7:0] cur_byte = (phase == 0) ? 8'h04 :
                           (phase == 1) ? (byte_cnt == 0 ? 8'h01 : 8'h00) :

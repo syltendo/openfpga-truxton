@@ -46,6 +46,14 @@ module toaplan_v1
     // Zero Wing Disable Red Flash (Syl, 2026-12-25): persistent
     // status bit 19; only pcb 0 uses it. See zerowing_flash.v.
     input  wire        disable_red_flash,
+    // Zero Wing Start Stage / Start Loop (Syl, 2026-12-26):
+    // same free status bits as Truxton (stage 0-7 = Stage
+    // 1-8, loop 0-2 = Loop 1-3); zw_1p (MOD bit 3) selects
+    // the 1P set's RAM layout. zerowing_in_game reports a
+    // real game (demo excluded) for the auto-start. See
+    // zerowing_stage.v.
+    input  wire        zw_1p,
+    output wire        zerowing_in_game,
     // Truxton Invincibility (Syl, 2026-12-25): persistent status
     // bit 20; only pcb 4 uses it. Forces the Test Mode switch
     // (DSWA bit 2) in a real game only, never at boot and never
@@ -2272,7 +2280,31 @@ wire launch_subst = stage_arm && start_stage != 3'd0 &&
                     ram_word_wr &&
                     cpu_a[23:1] == 23'h040e97 &&
                     cpu_dout == 16'd0;
-wire [15:0] ram_data_in = stage_subst ? start_area :
+// Zero Wing Start Stage / Start Loop (Syl, 2026-12-26): the
+// stage counter (unbounded, &7 per stage table, rank derived
+// from it at stage init) is substituted in the new-game
+// handler only; attract, continue and join are untouched.
+// See zerowing_stage.v for the program facts.
+wire zw_subst;
+wire [15:0] zw_subst_data;
+zerowing_stage u_zerowing_stage(
+    .clk           ( clk_sys                  ),
+    .rst           ( reset                    ),
+    .en            ( pcb == pcb_zero_wing     ),
+    .is_1p         ( zw_1p                    ),
+    .stage         ( start_stage              ),
+    .loop_sel      ( start_loop               ),
+    .cpu_cen       ( clk_10M                  ),
+    .ram_wr        ( ram_cs & !cpu_rw & !cpu_lds_n ),
+    .ram_word_wr   ( ram_word_wr              ),
+    .cpu_a         ( cpu_a[23:1]              ),
+    .cpu_dout      ( cpu_dout                 ),
+    .subst         ( zw_subst                 ),
+    .subst_data    ( zw_subst_data            ),
+    .in_game       ( zerowing_in_game         )
+);
+wire [15:0] ram_data_in = zw_subst ? zw_subst_data :
+                          stage_subst ? start_area :
                           intro_subst ? 16'd0 :
                           launch_subst ? 16'h0001 : cpu_dout;
 // Port B: 1 = loop word, 2 = rank P1, 3 = rank P2 (Loop 2+ only),
